@@ -37,4 +37,4 @@ Run `npm.cmd run check` and `npm.cmd test` in each directory. Run the following 
 backend/node_modules/.bin/eslint.cmd --config backend/eslint.config.mjs backend/src backend/test.ts mobile/app mobile/src mobile/tests
 ```
 
-See [requirements](ASSIGNMENT_REQUIREMENTS.md), [architecture and API](ARCHITECTURE.md), [deployment](DEPLOYMENT.md), [test report](TESTING.md) and [demo and submission](DEMO.md). This is an unverified prototype for synthetic data. No production deployment or signed build is included.
+See [requirements](ASSIGNMENT_REQUIREMENTS.md), [architecture and API](ARCHITECTURE.md), [deployment](DEPLOYMENT.md), [test report](TESTING.md) and [demo and submission](DEMO.md). Use synthetic data only. The preview connects to the live Render backend and Supabase. Distribute APKs separately from source.

@@ -20,7 +20,14 @@ export async function api<T>(
     throw new Error("A secure API address is missing from this build.");
   const c = new AbortController(),
     stop = () => c.abort(),
-    timeout = setTimeout(stop, 100000);
+    timeout = setTimeout(
+      stop,
+      path === "/chat" || path === "/voice" ? 135000 : 100000,
+    );
+  if (signal?.aborted) {
+    clearTimeout(timeout);
+    throw new Error("Cancelled.");
+  }
   signal?.addEventListener("abort", stop);
   try {
     const file = data instanceof File;
@@ -49,7 +56,8 @@ export async function api<T>(
     return result;
   } catch (e) {
     if (e instanceof ApiError) throw e;
-    throw new Error(
+    throw new ApiError(
+      0,
       signal?.aborted
         ? "Cancelled."
         : "Could not reach Nemo. Check your connection and retry.",

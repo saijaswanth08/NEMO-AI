@@ -229,7 +229,9 @@ export function Nemo({
     >
       <Animated.Image
         accessible
-        accessibilityLabel={saving ? "Nemo holding savings" : "Nemo waving"}
+        accessibilityLabel={
+          saving !== peek ? "Nemo holding savings" : "Nemo waving"
+        }
         source={saving !== peek ? savingImage : waveImage}
         resizeMode="cover"
         style={[
@@ -311,20 +313,41 @@ export function Page({
     </LinearGradient>
   );
 }
+export function ConnectionStatus() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{ alignItems: "center", gap: 14, padding: 22 }}
+    >
+      <Nemo busy size={92} />
+      <T size={20} bold>
+        {slow ? "Nemo is waking up…" : "Connecting to Nemo…"}
+      </T>
+      {slow && (
+        <T color={muted}>
+          After a quiet spell, the server can take about a minute to wake up.
+          Your answers are still here.
+        </T>
+      )}
+      <ActivityIndicator color={mint} />
+    </View>
+  );
+}
 export function Skeleton() {
   return (
     <Page>
-      <Nemo busy />
-      <T size={26} bold>
-        Opening your workspace…
-      </T>
+      <ConnectionStatus />
       {[140, 85, 85].map((height, i) => (
         <View
           key={i}
           style={{ height, backgroundColor: surface, borderRadius: 22 }}
         />
       ))}
-      <ActivityIndicator color={mint} />
     </Page>
   );
 }

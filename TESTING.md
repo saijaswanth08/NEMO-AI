@@ -1,6 +1,6 @@
 # Verification report · 16 December 2026
 
-Environment used Windows PowerShell, Node 24.13.0, npm 11.9.0, Expo SDK 54 and React Native 0.81.5. The workspace had no Android SDK, adb or Java on PATH. EAS whoami returned signed out.
+Environment used Windows PowerShell, Node 24.13.0, npm 11.9.0, Expo SDK 54 and React Native 0.81.5. The workspace had no Android SDK, adb or Java on PATH. Expo CLI authentication succeeded.
 
 ## Successful checks
 
@@ -9,21 +9,21 @@ Environment used Windows PowerShell, Node 24.13.0, npm 11.9.0, Expo SDK 54 and R
 | Backend and mobile TypeScript | Both npm run check commands completed without diagnostics |
 | ESLint | Exit 0 for API and mobile TypeScript including test files |
 | Backend tests | 3 passed using isolated in-memory SQLite and a loopback HTTP listener |
-| Expo Jest | 5 passed across two suites |
+| Expo Jest | 15 passed across four suites |
 | Expo Doctor | 18 of 18 checks passed |
-| Android export | Metro bundled 3,237 modules with both mascot PNGs, Hermes output under mobile/dist |
-| Secret checks | Git ignored backend/.env, mobile/.env and the database. No Groq key pattern or PEM private key header found in scanned source files. The exported Hermes bundle had no GROQ_API_KEY marker or matching Groq secret pattern. No signed APK was available to inspect. |
+| Android export | Metro bundled the Android app with both mascot PNGs, Hermes output under mobile/dist |
+| Secret checks | Git ignored backend/.env, mobile/.env and the database. No Groq key pattern or PEM private key header found in scanned source files. The exported Hermes bundle had no GROQ_API_KEY marker or matching Groq secret pattern. |
 
 Backend cases cover valid and invalid dates, category classification, income forecasts, budget arithmetic, signup, wrong credentials, missing sessions, workspace isolation, stale writes, negative amounts, a real four-row PDF and an invalid upload, missing AI key, invalid audio, sign-out, persisted reload and deletion. Node emitted its experimental SQLite warning.
 
-Mobile cases use a mocked session, navigation and native dependencies. They exercise welcome and password gating, dashboard navigation calls, expense editing, invalid dates, income frequency, network failure and HTTP 429 messaging. They do not establish real native navigation or rendering quality.
+Mobile cases include an Expo Router integration test with native dependencies mocked, tab navigation, back navigation, mascot poses and delayed loading feedback. They exercise welcome and password gating, dashboard navigation calls, expense editing, invalid dates, income frequency, network failure and HTTP 429 messaging. They do not establish real native navigation or rendering quality.
 
 ## Release limitations
 
-- The mobile npm audit with dev packages omitted reported 61 moderate and 5 high advisories, including decode-uri-component, expo-router, image-size, query-string and tar. No critical findings. The backend dependency audit returned zero at the time run. Do not treat Expo Doctor as a vulnerability scan. Resolve and retest before handling real financial data.
-- No Groq key was available. The API includes model calls but their successful results, latency, numeric accuracy and voice recognition remain unverified.
+- After dependency overrides the mobile production audit reported 62 moderate findings and zero high or critical findings. Backend audit returned zero. Review the remaining transitive dependencies before real financial use.
+- Live backend/live-check.mjs used a temporary synthetic account and deleted it. The four-row PDF yielded INR 50,000 received, 14,150 spent, 35,850 net and 5,850 left of 20,000. Groq identified Housing at 12,000 and answered the follow-up with 6,850 after a hypothetical 1,000 reduction. Whisper transcribed the synthetic M4A as 50000 rupees. Phone microphone input remains unverified.
 - The PDF fixture exercises one layout. No OCR, password support or assurance of coverage for arbitrary bank layouts. Use fictional statements only.
-- No public deployment, Docker run, EAS signing, physical-device installation or recorded walkthrough has been completed.
+- Physical installation, native interaction quality and a recorded walkthrough remain outstanding.
 
 ## Physical Android checklist
 
@@ -39,4 +39,4 @@ Mobile cases use a mocked session, navigation and native dependencies. They exer
 
 ## Render preparation
 
-Run node smoke.mjs inside backend for the dynamic port, missing database guard, health and local SQLite restart test. For an isolated PostgreSQL-compatible run, set TEST_ENGINE=postgres before npm test in backend. The PGlite tests run the schema and queries against embedded PostgreSQL. They do not verify a hosted network connection or the Render dashboard. All three API test groups passed on SQLite and PGlite. Hosted verification is pending.
+Run node smoke.mjs inside backend for the dynamic port, missing database guard, health and local SQLite restart test. For an isolated PostgreSQL-compatible run, set TEST_ENGINE=postgres before npm test in backend. The PGlite tests run the schema and queries against embedded PostgreSQL. They do not verify a hosted network connection or the Render dashboard. All three API test groups passed on SQLite and PGlite. The live Render API passed the hosted smoke test with Supabase.

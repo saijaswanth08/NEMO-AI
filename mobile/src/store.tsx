@@ -13,7 +13,7 @@ import { router } from "expo-router";
 import { api, ApiError } from "./api";
 import { initial, type State } from "./finance";
 import { checkLimit, sync } from "./reminders";
-import { Page, T, Btn, Skeleton, mint } from "./ui";
+import { Page, T, Btn, Skeleton, mint, ConnectionStatus, Card } from "./ui";
 type Workspace = { state: State; email: string; rev: number };
 export function problem(e: unknown) {
   Alert.alert("Nemo", e instanceof Error ? e.message : "Please try again.");
@@ -39,7 +39,12 @@ function useSession() {
       await job();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401 && token) await clear();
-      problem(e);
+      if (e instanceof ApiError && [0, 502, 503, 504].includes(e.status)) {
+        Alert.alert("Connection interrupted", e.message, [
+          { text: "Close" },
+          { text: "Retry", onPress: () => void work(job) },
+        ]);
+      } else problem(e);
     } finally {
       lock.current = false;
       wait(false);
@@ -130,6 +135,15 @@ function useSession() {
 }
 export function Provider({ children }: { children: ReactNode }) {
   const value = useSession();
+  const [showStatus, show] = useState(false);
+  useEffect(() => {
+    if (!value.busy) {
+      show(false);
+      return;
+    }
+    const timer = setTimeout(() => show(true), 1000);
+    return () => clearTimeout(timer);
+  }, [value.busy]);
   const response = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (value.token && value.s.ready && response) {
@@ -165,7 +179,15 @@ export function Provider({ children }: { children: ReactNode }) {
             justifyContent: "center",
           }}
         >
-          <ActivityIndicator size="large" color={mint} />
+          {showStatus ? (
+            <View style={{ padding: 28 }}>
+              <Card glow>
+                <ConnectionStatus />
+              </Card>
+            </View>
+          ) : (
+            <ActivityIndicator size="large" color={mint} />
+          )}
         </View>
       )}
     </Context.Provider>

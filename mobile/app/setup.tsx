@@ -106,6 +106,13 @@ const steps = [
 ];
 export default function Setup() {
   const { s, token, update, logout } = useNemo();
+  const firstRun = useRef(!s.ready);
+  useEffect(() => {
+    if (firstRun.current && s.ready) {
+      firstRun.current = false;
+      router.replace("/home");
+    }
+  }, [s.ready]);
   const [i, set] = useState(s.ready ? 0 : Math.min(s.step, steps.length - 1)),
     [p, change] = useState(s.profile),
     [key, focus] = useState(""),
@@ -159,9 +166,10 @@ export default function Setup() {
             ? /^\d+(\.\d{1,2})?$/.test(digits)
               ? digits
               : undefined
-            : options.find((o) =>
-                clean.toLowerCase().includes(o.toLowerCase()),
-              ) || clean;
+            : [...options]
+                .sort((a, b) => b.length - a.length)
+                .find((o) => clean.toLowerCase().includes(o.toLowerCase())) ||
+              clean;
           if (!value)
             throw new Error("Please say the amount in digits or type it.");
           answer(selected, value);
