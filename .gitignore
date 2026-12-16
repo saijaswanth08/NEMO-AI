@@ -5,6 +5,7 @@ node_modules/
 *.key
 *.pfx
 *.crt
+!backend/src/supabase-ca.crt
 *.db*
 *.aab
 *.der

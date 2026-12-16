@@ -2,6 +2,7 @@
 !backend/
 !backend/src/
 !backend/src/*.ts
+!backend/src/supabase-ca.crt
 !backend/package*.json
 !mobile/
 !mobile/src/

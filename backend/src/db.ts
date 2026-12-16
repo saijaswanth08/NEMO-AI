@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { Pool } from "pg";
+import { fileURLToPath } from "node:url";
 type Param = string | number | Buffer;
 type Result = { rows: Record<string, unknown>[]; rowCount: number | null };
 type Query = (sql: string, params: Param[]) => Promise<Result>;
@@ -20,8 +21,16 @@ export async function openDatabase() {
     };
     close = () => memory.close();
   } else if (url && process.env.NODE_ENV !== "test") {
+    const endpoint = new URL(url);
+    if (endpoint.hostname.endsWith(".pooler.supabase.com")) {
+      endpoint.searchParams.set("sslmode", "verify-full");
+      endpoint.searchParams.set(
+        "sslrootcert",
+        fileURLToPath(new URL("./supabase-ca.crt", import.meta.url)),
+      );
+    }
     const pool = new Pool({
-      connectionString: url,
+      connectionString: endpoint.toString(),
       max: 4,
       connectionTimeoutMillis: 10000,
       statement_timeout: 15000,
