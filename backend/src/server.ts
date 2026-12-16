@@ -34,7 +34,7 @@ app.post(
   async (req, res) => {
     const { email, password } = auth.parse(req.body);
     const row = await db.get(
-      "SELECT salt,hash FROM users WHERE email=$1",
+      "SELECT salt,hash FROM nemo_private.users WHERE email=$1",
       email,
     );
     const salt = String(row?.salt || randomBytes(16).toString("hex"));
@@ -42,7 +42,7 @@ app.post(
     if (req.path === "/signup") {
       if (
         !(await db.run(
-          "INSERT INTO users(email,salt,hash,state) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING",
+          "INSERT INTO nemo_private.users(email,salt,hash,state) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING",
           email,
           salt,
           hash,
@@ -53,9 +53,12 @@ app.post(
     } else if (!row || !timingSafeEqual(hash, row.hash as Uint8Array))
       throw new Failure(401, "Check your email and password.");
     const token = randomBytes(32).toString("hex");
-    await db.run("DELETE FROM sessions WHERE expires<=$1", Date.now());
     await db.run(
-      "INSERT INTO sessions VALUES($1,$2,$3)",
+      "DELETE FROM nemo_private.sessions WHERE expires<=$1",
+      Date.now(),
+    );
+    await db.run(
+      "INSERT INTO nemo_private.sessions VALUES($1,$2,$3)",
       digest(token),
       email,
       Date.now() + 30 * 86400000,
@@ -66,7 +69,7 @@ app.post(
 app.use(async (req, res, next) => {
   const id = digest(req.headers.authorization?.replace(/^Bearer /, "") || "");
   const user = await db.get(
-    "SELECT email,state,rev FROM sessions JOIN users USING(email) WHERE id=$1 AND expires>$2",
+    "SELECT email,state,rev FROM nemo_private.sessions JOIN nemo_private.users USING(email) WHERE id=$1 AND expires>$2",
     id,
     Date.now(),
   );
@@ -84,11 +87,14 @@ app.get("/me", (_, res) => {
   res.json({ email, state, rev });
 });
 app.delete("/me", async (_, res) => {
-  await db.run("DELETE FROM users WHERE email=$1", res.locals.email);
+  await db.run(
+    "DELETE FROM nemo_private.users WHERE email=$1",
+    res.locals.email,
+  );
   res.json({ ok: true });
 });
 app.post("/logout", async (_, res) => {
-  await db.run("DELETE FROM sessions WHERE id=$1", res.locals.id);
+  await db.run("DELETE FROM nemo_private.sessions WHERE id=$1", res.locals.id);
   res.json({ ok: true });
 });
 const short = z.string().trim().min(1).max(150);
@@ -146,7 +152,7 @@ app.put("/me", async (req, res) => {
   const input = z.object({ rev: z.number().int(), state }).parse(req.body);
   if (
     !(await db.run(
-      "UPDATE users SET state=$1,rev=rev+1 WHERE email=$2 AND rev=$3",
+      "UPDATE nemo_private.users SET state=$1,rev=rev+1 WHERE email=$2 AND rev=$3",
       JSON.stringify(input.state),
       res.locals.email,
       input.rev,

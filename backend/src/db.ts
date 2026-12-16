@@ -5,6 +5,7 @@ type Result = { rows: Record<string, unknown>[]; rowCount: number | null };
 type Query = (sql: string, params: Param[]) => Promise<Result>;
 export async function openDatabase() {
   const url = process.env.DATABASE_URL;
+  let sqlite = false;
   let query: Query;
   let close: () => Promise<void>;
   if (
@@ -31,6 +32,7 @@ export async function openDatabase() {
   } else {
     if (process.env.RENDER === "true" && process.env.NODE_ENV !== "test")
       throw Error("Render requires DATABASE_URL");
+    sqlite = true;
     const db = new DatabaseSync(
       process.env.NODE_ENV === "test"
         ? ":memory:"
@@ -38,19 +40,25 @@ export async function openDatabase() {
     );
     db.exec("PRAGMA foreign_keys=ON");
     query = async (sql, params) => {
-      const statement = db.prepare(sql.replace(/\$\d+/g, "?"));
+      const statement = db.prepare(
+        sql.replaceAll("nemo_private.", "").replace(/\$\d+/g, "?"),
+      );
       if (sql.startsWith("SELECT"))
         return { rows: statement.all(...params), rowCount: 0 };
       return { rows: [], rowCount: Number(statement.run(...params).changes) };
     };
     close = async () => db.close();
   }
+  if (!sqlite) {
+    await query("CREATE SCHEMA IF NOT EXISTS nemo_private", []);
+    await query("REVOKE ALL ON SCHEMA nemo_private FROM PUBLIC", []);
+  }
   await query(
-    "CREATE TABLE IF NOT EXISTS users(email TEXT PRIMARY KEY,salt TEXT NOT NULL,hash BYTEA NOT NULL,state TEXT NOT NULL,rev INTEGER NOT NULL DEFAULT 0)",
+    "CREATE TABLE IF NOT EXISTS nemo_private.users(email TEXT PRIMARY KEY,salt TEXT NOT NULL,hash BYTEA NOT NULL,state TEXT NOT NULL,rev INTEGER NOT NULL DEFAULT 0)",
     [],
   );
   await query(
-    "CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,expires BIGINT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS nemo_private.sessions(id TEXT PRIMARY KEY,email TEXT NOT NULL REFERENCES nemo_private.users(email) ON DELETE CASCADE,expires BIGINT NOT NULL)",
     [],
   );
   return {
