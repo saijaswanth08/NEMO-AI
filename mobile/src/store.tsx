@@ -1,0 +1,173 @@
+import {
+  createContext,
+  useContext,
+  useState,
+  useRef,
+  useEffect,
+  type ReactNode,
+} from "react";
+import { Alert, View, ActivityIndicator } from "react-native";
+import * as Secure from "expo-secure-store";
+import * as Notifications from "expo-notifications";
+import { router } from "expo-router";
+import { api, ApiError } from "./api";
+import { initial, type State } from "./finance";
+import { checkLimit, sync } from "./reminders";
+import { Page, T, Btn, Skeleton, mint } from "./ui";
+type Workspace = { state: State; email: string; rev: number };
+export function problem(e: unknown) {
+  Alert.alert("Nemo", e instanceof Error ? e.message : "Please try again.");
+}
+const Context = createContext<ReturnType<typeof useSession> | null>(null);
+export function useNemo() {
+  return useContext(Context)!;
+}
+function useSession() {
+  const [w, set] = useState<Workspace>({ email: "", state: initial, rev: 0 }),
+    [token, key] = useState(""),
+    [busy, wait] = useState(false),
+    [opening, open] = useState(true),
+    [failed, fail] = useState(false);
+  const latest = useRef(w);
+  latest.current = w;
+  const lock = useRef(false);
+  async function work(job: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
+    wait(true);
+    try {
+      await job();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401 && token) await clear();
+      problem(e);
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
+  }
+  async function load(t: string) {
+    const next = await api<Workspace>("/me", t);
+    await Secure.setItemAsync("session", t);
+    set(next);
+    key(t);
+    if (Object.values(next.state.prefs).some(Boolean))
+      void sync(next.state.prefs).catch(problem);
+  }
+  async function restore() {
+    open(true);
+    fail(false);
+    try {
+      const t = await Secure.getItemAsync("session");
+      if (t) await load(t);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) await clear();
+      else fail(true);
+    } finally {
+      open(false);
+    }
+  }
+  useEffect(() => {
+    void restore();
+  }, []);
+  async function clear() {
+    await Secure.deleteItemAsync("session");
+    await sync({}).catch(() => {});
+    key("");
+    set({ state: initial, email: "", rev: 0 });
+    fail(false);
+  }
+  async function save(patch: Partial<State>) {
+    const w = latest.current;
+    const state = { ...w.state, ...patch };
+    const { rev } = await api<{ rev: number }>(
+      "/me",
+      token,
+      { state, rev: w.rev },
+      "PUT",
+    );
+    latest.current = { ...w, state, rev };
+    set(latest.current);
+    void checkLimit(w.state, state).catch(problem);
+  }
+  function update(patch: Partial<State>, done?: () => void) {
+    void work(async () => {
+      await save(patch);
+      done?.();
+    });
+  }
+  return {
+    s: w.state,
+    email: w.email,
+    token,
+    busy,
+    work,
+    update,
+    save,
+    opening,
+    failed,
+    restore,
+    clear,
+    login: (email: string, password: string, signup: boolean) =>
+      work(async () => {
+        const auth = await api<{ token: string }>(
+          signup ? "/signup" : "/login",
+          "",
+          { email, password },
+        );
+        await load(auth.token);
+      }),
+    logout: (remove = false) =>
+      work(async () => {
+        await api(
+          remove ? "/me" : "/logout",
+          token,
+          undefined,
+          remove ? "DELETE" : "POST",
+        );
+        await clear();
+      }),
+  };
+}
+export function Provider({ children }: { children: ReactNode }) {
+  const value = useSession();
+  const response = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    if (value.token && value.s.ready && response) {
+      const name = response.notification.request.content.data.screen;
+      router.push(name === "plan" ? "/plan" : "/ledger");
+      void Notifications.clearLastNotificationResponseAsync();
+    }
+  }, [response, value.token, value.s.ready]);
+  if (value.opening) return <Skeleton />;
+  if (value.failed)
+    return (
+      <Page>
+        <T size={26} bold>
+          Couldn’t open your workspace
+        </T>
+        <T>
+          Check your connection and server address. Your saved session is still
+          here.
+        </T>
+        <Btn title="Retry" on={value.restore} />
+        <Btn soft title="Forget session" on={value.clear} />
+      </Page>
+    );
+  return (
+    <Context.Provider value={value}>
+      {children}
+      {value.busy && (
+        <View
+          style={{
+            position: "absolute",
+            inset: 0,
+            backgroundColor: "#0006",
+            justifyContent: "center",
+          }}
+        >
+          <ActivityIndicator size="large" color={mint} />
+        </View>
+      )}
+    </Context.Provider>
+  );
+}

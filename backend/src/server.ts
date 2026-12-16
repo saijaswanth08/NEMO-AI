@@ -1,0 +1,245 @@
+import "dotenv/config";
+import express from "express";
+import { openDatabase } from "./db.ts";
+import { randomBytes, scrypt, createHash, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { rateLimit } from "express-rate-limit";
+import helmet from "helmet";
+import { z } from "zod";
+import { PDFParse } from "pdf-parse";
+import { initial, validDate, groups } from "../../mobile/src/finance.ts";
+import { chat, listen, Failure } from "./ai.ts";
+import { extract } from "./statement.ts";
+export const db = await openDatabase();
+const app = express();
+if (process.env.RENDER === "true") app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.use(
+  helmet(),
+  rateLimit({ windowMs: 60000, limit: 150 }),
+  express.json({ limit: "2mb" }),
+);
+app.get("/health", async (_, r) => {
+  await db.get("SELECT 1");
+  r.json({ ok: true });
+});
+const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+const auth = z.object({
+  email: z.string().trim().email().max(254).toLowerCase(),
+  password: z.string().min(8).max(128),
+});
+app.post(
+  ["/signup", "/login"],
+  rateLimit({ windowMs: 60000, limit: 12 }),
+  async (req, res) => {
+    const { email, password } = auth.parse(req.body);
+    const row = await db.get(
+      "SELECT salt,hash FROM users WHERE email=$1",
+      email,
+    );
+    const salt = String(row?.salt || randomBytes(16).toString("hex"));
+    const hash = (await promisify(scrypt)(password, salt, 64)) as Buffer;
+    if (req.path === "/signup") {
+      if (
+        !(await db.run(
+          "INSERT INTO users(email,salt,hash,state) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING",
+          email,
+          salt,
+          hash,
+          JSON.stringify(initial),
+        ))
+      )
+        throw new Failure(409, "Unable to register. Try signing in.");
+    } else if (!row || !timingSafeEqual(hash, row.hash as Uint8Array))
+      throw new Failure(401, "Check your email and password.");
+    const token = randomBytes(32).toString("hex");
+    await db.run("DELETE FROM sessions WHERE expires<=$1", Date.now());
+    await db.run(
+      "INSERT INTO sessions VALUES($1,$2,$3)",
+      digest(token),
+      email,
+      Date.now() + 30 * 86400000,
+    );
+    res.json({ token });
+  },
+);
+app.use(async (req, res, next) => {
+  const id = digest(req.headers.authorization?.replace(/^Bearer /, "") || "");
+  const user = await db.get(
+    "SELECT email,state,rev FROM sessions JOIN users USING(email) WHERE id=$1 AND expires>$2",
+    id,
+    Date.now(),
+  );
+  if (!user) throw new Failure(401, "Session expired. Sign in again.");
+  res.locals = {
+    id,
+    email: user.email,
+    state: JSON.parse(String(user.state)),
+    rev: user.rev,
+  };
+  next();
+});
+app.get("/me", (_, res) => {
+  const { email, state, rev } = res.locals;
+  res.json({ email, state, rev });
+});
+app.delete("/me", async (_, res) => {
+  await db.run("DELETE FROM users WHERE email=$1", res.locals.email);
+  res.json({ ok: true });
+});
+app.post("/logout", async (_, res) => {
+  await db.run("DELETE FROM sessions WHERE id=$1", res.locals.id);
+  res.json({ ok: true });
+});
+const short = z.string().trim().min(1).max(150);
+const amount = z.number().positive().max(1e10);
+const entry = z
+  .object({
+    id: short,
+    date: z.string().refine(validDate),
+    description: short,
+    category: short,
+    period: z.enum(["Once", "Monthly", "Annual", "Weekly", "Fortnightly"]),
+    kind: z.enum(["income", "expense"]),
+    amount,
+  })
+  .refine(
+    (x) =>
+      x.kind === "income" ||
+      (groups.includes(x.category) && x.period === "Once"),
+  );
+const mapKey = z.string().regex(/^[A-Za-z ]{1,32}$/);
+const state = z.object({
+  ready: z.boolean(),
+  step: z.number().int().min(0).max(40),
+  profile: z.record(mapKey, z.string().max(200)),
+  prefs: z.record(mapKey, z.boolean()),
+  limits: z.record(mapKey, amount),
+  entries: z.array(entry).max(4000),
+  goals: z
+    .array(
+      z.object({
+        id: short,
+        name: short,
+        target: amount,
+        saved: z.number().min(0).max(1e10),
+      }),
+    )
+    .max(100),
+  threads: z
+    .array(
+      z.object({
+        id: short,
+        messages: z
+          .array(
+            z.object({
+              role: z.enum(["user", "assistant"]),
+              content: z.string().min(1).max(3000),
+            }),
+          )
+          .max(300),
+      }),
+    )
+    .max(100),
+});
+app.put("/me", async (req, res) => {
+  const input = z.object({ rev: z.number().int(), state }).parse(req.body);
+  if (
+    !(await db.run(
+      "UPDATE users SET state=$1,rev=rev+1 WHERE email=$2 AND rev=$3",
+      JSON.stringify(input.state),
+      res.locals.email,
+      input.rev,
+    ))
+  )
+    throw new Failure(
+      409,
+      "Changes on another device. Reopen the app before editing.",
+    );
+  res.json({ rev: input.rev + 1 });
+});
+app.use(
+  rateLimit({
+    windowMs: 60000,
+    limit: 16,
+    keyGenerator: (_, res) => res.locals.email,
+  }),
+);
+app.post(
+  "/statement",
+  express.raw({ type: "application/pdf", limit: "6mb" }),
+  async (req, res) => {
+    if (
+      !Buffer.isBuffer(req.body) ||
+      req.body.toString("ascii", 0, 5) !== "%PDF-"
+    )
+      throw new Failure(400, "Select a PDF statement.");
+    const pdf = new PDFParse({ data: req.body });
+    try {
+      const info = await pdf.getInfo();
+      if (info.total > 30) throw new Error();
+      const rows = extract((await pdf.getText()).text);
+      if (!rows.length || rows.length > 500) throw new Error();
+      res.json({ rows });
+    } catch {
+      throw new Failure(
+        422,
+        "Use an unlocked text PDF with dated transactions, up to 30 pages and 500 rows. You can also enter amounts manually.",
+      );
+    } finally {
+      await pdf.destroy().catch(() => {});
+    }
+  },
+);
+app.post(
+  ["/voice", "/chat"],
+  express.raw({ type: "audio/mp4", limit: "5mb" }),
+  async (req, res) => {
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    if (req.path === "/voice") {
+      if (
+        !Buffer.isBuffer(req.body) ||
+        req.body.toString("ascii", 4, 8) !== "ftyp"
+      )
+        throw new Failure(400, "Record a fresh audio answer.");
+      res.json(await listen(req.body, controller.signal));
+      return;
+    }
+    const { question, id, month } = z
+      .object({
+        question: z.string().trim().min(1).max(1000),
+        id: short,
+        month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+      })
+      .parse(req.body);
+    res.json(
+      await chat(res.locals.state, question, id, month, controller.signal),
+    );
+  },
+);
+const handle: express.ErrorRequestHandler = (e, req, res, next) => {
+  if (res.headersSent) return next(e);
+  if (e instanceof Failure) {
+    res.status(e.status).json({ error: e.message });
+    return;
+  }
+  const status =
+    e instanceof z.ZodError || e.status === 400
+      ? 400
+      : e.status === 413
+        ? 413
+        : 500;
+  res.status(status).json({
+    error:
+      status === 400
+        ? "Check your values and try again."
+        : status === 413
+          ? "File or workspace too large."
+          : "Request failed. Please retry.",
+  });
+};
+app.use(handle);
+export default app;
+if (process.env.NODE_ENV !== "test")
+  app.listen(Number(process.env.PORT || 3000), "0.0.0.0");

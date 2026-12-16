@@ -1,0 +1,122 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { initial, report, validDate } from "../mobile/src/finance.ts";
+import { extract } from "./src/statement.ts";
+process.env.NODE_ENV = "test";
+process.env.DB_PATH = ":memory:";
+process.env.GROQ_API_KEY = "";
+const rows = extract(
+  "01/12/2026 Salary 40,000.00 CR\n02/12/2026 Uber 500.00 DR\n31/02/2026 Shop 100.00 DR",
+);
+test("dates, direction and category", () => {
+  assert.equal(validDate("2026-02-29"), false);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].category, "Transport");
+  assert.equal(rows[0].amount, 40000);
+});
+test("recurring pay is only counted in forecast", () => {
+  const r = report(
+    {
+      ...initial,
+      limits: { Monthly: 2000 },
+      entries: [...rows, { ...rows[0], period: "Annual" }],
+    },
+    "2026-12",
+  );
+  assert.equal(r.received, 40000);
+  assert.equal(r.spent, 500);
+  assert.equal(r.budgetLeft, 1500);
+  assert.equal(r.expected, 3333.33);
+  assert.equal(r.recordedNet, 39500);
+});
+test("API lifecycle with isolated database and no upstream key", async (t) => {
+  const { default: app, db } = await import("./src/server.ts");
+  t.after(() => db.close());
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+  });
+  await once(server, "listening");
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw Error();
+  const base = "http://127.0.0.1:" + addr.port;
+  async function request(
+    path: string,
+    status: number,
+    token = "",
+    data?: unknown,
+    method = data ? "POST" : "GET",
+    type = "application/json",
+  ) {
+    const r = await fetch(base + path, {
+      method,
+      headers: { Authorization: "Bearer " + token, "Content-Type": type },
+      body: Buffer.isBuffer(data) ? new Uint8Array(data) : JSON.stringify(data),
+    });
+    assert.equal(r.status, status, path);
+    return r.json();
+  }
+  const credentials = { email: "one@example.org", password: "test-only-123" };
+  await request("/health", 200);
+  await request("/me", 401);
+  await request("/signup", 400, "", { ...credentials, password: "abc" });
+  const { token } = await request("/signup", 200, "", credentials);
+  await request("/signup", 409, "", credentials);
+  await request("/login", 401, "", { ...credentials, password: "test-wrong" });
+  const state = { ...initial, entries: rows };
+  await request(
+    "/me",
+    400,
+    token,
+    { state: { ...state, entries: [{ ...rows[0], amount: -3 }] }, rev: 0 },
+    "PUT",
+  );
+  await request("/me", 200, token, { state, rev: 0 }, "PUT");
+  await request("/me", 409, token, { state, rev: 0 }, "PUT");
+  const other = await request("/signup", 200, "", {
+    ...credentials,
+    email: "other@example.org",
+  });
+  assert.deepEqual((await request("/me", 200, other.token)).state, initial);
+  await request(
+    "/statement",
+    400,
+    token,
+    Buffer.from("no"),
+    "POST",
+    "application/pdf",
+  );
+  const pdf = readFileSync("../sample-statement.pdf");
+  const parsed = await request(
+    "/statement",
+    200,
+    token,
+    pdf,
+    "POST",
+    "application/pdf",
+  );
+  assert.equal(parsed.rows.length, 4);
+  assert.equal(parsed.rows[0].kind, "income");
+  assert.equal(parsed.rows[1].amount, 12000);
+  await request("/chat", 503, token, {
+    question: "hi",
+    id: "a",
+    month: "2026-12",
+  });
+  await request(
+    "/voice",
+    400,
+    token,
+    Buffer.from("invalid"),
+    "POST",
+    "audio/mp4",
+  );
+  await request("/logout", 200, token, undefined, "POST");
+  await request("/me", 401, token);
+  const fresh = await request("/login", 200, "", credentials);
+  assert.deepEqual((await request("/me", 200, fresh.token)).state, state);
+  await request("/me", 200, fresh.token, undefined, "DELETE");
+  await request("/me", 401, fresh.token);
+});

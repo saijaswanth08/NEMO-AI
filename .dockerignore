@@ -1,0 +1,8 @@
+**
+!backend/
+!backend/src/
+!backend/src/*.ts
+!backend/package*.json
+!mobile/
+!mobile/src/
+!mobile/src/finance.ts
