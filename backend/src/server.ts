@@ -7,8 +7,13 @@ import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import { z } from "zod";
 import { PDFParse } from "pdf-parse";
-import { initial, validDate, groups } from "../../mobile/src/finance.ts";
-import { chat, listen, Failure } from "./ai.ts";
+import {
+  initial,
+  validDate,
+  groups,
+  merchantTerms,
+} from "../../mobile/src/finance.ts";
+import { chat, listen, Failure, categorize } from "./ai.ts";
 import { extract } from "./statement.ts";
 export const db = await openDatabase();
 const app = express();
@@ -102,6 +107,7 @@ const amount = z.number().positive().max(1e10);
 const entry = z
   .object({
     id: short,
+    learned: z.boolean().optional(),
     date: z.string().refine(validDate),
     description: short,
     category: short,
@@ -171,6 +177,20 @@ app.use(
     keyGenerator: (_, res) => res.locals.email,
   }),
 );
+app.post("/categories", async (req, res) => {
+  const hint = z
+    .string()
+    .min(2)
+    .max(64)
+    .refine((s) => s.split(" ").every((t) => merchantTerms.includes(t)));
+  const { hints } = z
+    .object({ hints: z.array(hint).min(1).max(40) })
+    .strict()
+    .parse(req.body);
+  const controller = new AbortController();
+  res.on("close", () => controller.abort());
+  res.json(await categorize(hints, controller.signal));
+});
 app.post(
   "/statement",
   express.raw({ type: "application/pdf", limit: "6mb" }),

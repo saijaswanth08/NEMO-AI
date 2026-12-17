@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { report, type State } from "../../mobile/src/finance.ts";
+import { report, groups, type State } from "../../mobile/src/finance.ts";
 export class Failure extends Error {
   constructor(
     public status: number,
@@ -121,6 +121,45 @@ export async function chat(
       answer: z.string().min(1).max(3000),
       field: z.enum(["none", "goal", "challenge", "occupation", "name"]),
       value: z.string().max(200),
+    })
+    .parse(JSON.parse(result.choices[0].message.content));
+}
+
+export async function categorize(hints: string[], signal: AbortSignal) {
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    required: ["categories"],
+    properties: {
+      categories: { type: "array", items: { type: "string", enum: groups } },
+    },
+  };
+  const result = await groq(
+    "chat/completions",
+    JSON.stringify({
+      model: "openai/gpt-oss-120b",
+      reasoning_effort: "low",
+      max_completion_tokens: 1400,
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: "categories", strict: true, schema },
+      },
+      messages: [
+        {
+          role: "system",
+          content:
+            "Classify each Indian merchant hint in order. Return one category per hint. Use Other when ambiguous. Dining includes restaurants and takeaway.",
+        },
+        { role: "user", content: JSON.stringify(hints) },
+      ],
+    }),
+    signal,
+  );
+  return z
+    .object({
+      categories: z
+        .array(z.string().refine((x) => groups.includes(x)))
+        .length(hints.length),
     })
     .parse(JSON.parse(result.choices[0].message.content));
 }

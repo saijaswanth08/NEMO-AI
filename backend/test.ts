@@ -100,6 +100,8 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
   assert.equal(parsed.rows.length, 4);
   assert.equal(parsed.rows[0].kind, "income");
   assert.equal(parsed.rows[1].amount, 12000);
+  await request("/categories", 400, token, { hints: ["name@upi 423"] });
+  await request("/categories", 503, token, { hints: ["bakery cafe"] });
   await request("/chat", 503, token, {
     question: "hi",
     id: "a",

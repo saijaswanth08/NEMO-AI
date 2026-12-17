@@ -7,6 +7,9 @@ export const groups = [
   "Entertainment",
   "Subscriptions",
   "Healthcare",
+  "Dining",
+  "Debt repayment",
+  "Financial charges",
   "Other",
 ];
 export const periods = ["Monthly", "Weekly", "Fortnightly", "Annual", "Once"];
@@ -18,6 +21,7 @@ export type Entry = {
   category: string;
   description: string;
   period: string;
+  learned?: boolean;
 };
 export type Goal = { id: string; name: string; target: number; saved: number };
 export type Msg = { role: "user" | "assistant"; content: string };
@@ -99,3 +103,9 @@ export function report(s: State, month = day().slice(0, 7)) {
     budgetLeft: s.limits.Monthly ? round(s.limits.Monthly - spent) : null,
   };
 }
+
+// Only these generic business terms may leave the device for categorization.
+export const merchantTerms =
+  "bakery cafe kitchen dining restaurant dhaba canteen foods pizza burger tea coffee sweets supermarket mart produce vegetables fruits dairy provision retail textiles apparel fashion footwear electronics books stationery broadband telecom mobile recharge gas power utility pharmacy clinic medical diagnostics dental optical fitness gym bus taxi toll parking rail fuel airlines travel ticket theatre streaming membership music internet cable hostel apartment maintenance courier hotel laundry insurance lender finance credit instalment installment service store outlet services centre online".split(
+    " ",
+  );
