@@ -34,7 +34,7 @@ jest.mock("expo-audio", () => ({
   RecordingPresets: { HIGH_QUALITY: {} },
   useAudioRecorder: () => ({}),
 }));
-jest.mock("../src/api", () => ({ api: jest.fn() }));
+jest.mock("../src/api", () => ({ api: jest.fn(), warmServer: jest.fn() }));
 jest.mock("../src/reminders", () => ({
   reminders: { budget: "Monthly budget check" },
 }));

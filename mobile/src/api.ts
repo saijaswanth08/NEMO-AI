@@ -1,6 +1,15 @@
 import { File } from "expo-file-system";
 import { fetch } from "expo/fetch";
 const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
+let lastWake = 0;
+// Only on user activity. Never poll a sleeping free instance.
+export function warmServer() {
+  if (Date.now() - lastWake < 60000) return;
+  lastWake = Date.now();
+  void api("/health").catch(() => {
+    lastWake = 0;
+  });
+}
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -30,7 +39,27 @@ export async function api<T>(
   }
   signal?.addEventListener("abort", stop);
   try {
-    const file = data instanceof File;
+    // Expo fetch replaces a File's explicit Content-Type with Android's
+    // inferred MIME type. Send bytes to preserve the API's exact media type.
+    const file = data instanceof File ? data : null;
+    const voice = path === "/voice";
+    if (file && file.size > (voice ? 5 : 6) * 1024 * 1024)
+      throw new ApiError(
+        413,
+        voice ? "Record a shorter answer." : "Choose a PDF under 6 MB.",
+      );
+    const bytes = file ? await file.bytes() : undefined;
+    if (
+      bytes &&
+      voice &&
+      (bytes.length < 12 ||
+        String.fromCharCode(...bytes.subarray(4, 8)) !== "ftyp")
+    )
+      throw new ApiError(
+        400,
+        "The microphone didn't save a valid clip. Record again for a few seconds.",
+      );
+    if (c.signal.aborted) throw new Error("Cancelled.");
     const res = await fetch(base + path, {
       method,
       headers: {
@@ -41,7 +70,7 @@ export async function api<T>(
             : "application/pdf"
           : "application/json",
       },
-      body: file ? data : JSON.stringify(data),
+      body: bytes ?? JSON.stringify(data),
       signal: c.signal,
     });
     const result = await res.json().catch(() => null);

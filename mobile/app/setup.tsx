@@ -26,6 +26,12 @@ import {
 import { useNemo, problem } from "../src/store";
 import { groups, periods, day, type Entry } from "../src/finance";
 import { api } from "../src/api";
+import { spokenAmount } from "../src/spokenAmount";
+const speechPreset = {
+  ...RecordingPresets.HIGH_QUALITY,
+  numberOfChannels: 1,
+  bitRate: 64000,
+};
 const steps = [
   ["About you", "What should I call you?", "name", "Name"],
   ["About you", "What’s your age range?", "age", "Age or range"],
@@ -123,7 +129,7 @@ export default function Setup() {
     spending = k === "spending",
     review = k === "review";
   const selected = spending ? key || groups[0] : k;
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorder = useAudioRecorder(speechPreset);
   const request = useRef<AbortController | null>(null);
   useEffect(() => {
     if (voice) Speech.speak(q, { language: "en-IN" });
@@ -144,8 +150,11 @@ export default function Setup() {
     try {
       if (status === "Recording") {
         mode("Transcribing");
-        await recorder.stop();
-        await setAudioModeAsync({ allowsRecording: false });
+        try {
+          await recorder.stop();
+        } finally {
+          await setAudioModeAsync({ allowsRecording: false });
+        }
         if (!recorder.uri) throw new Error("No recording found.");
         request.current = new AbortController();
         const file = new File(recorder.uri);
@@ -158,14 +167,8 @@ export default function Setup() {
             request.current.signal,
           );
           const clean = text.replace(/[.!?]$/, "").trim();
-          const digits = clean
-            .replaceAll(",", "")
-            .replace(/₹|rupees|inr/gi, "")
-            .trim();
           const value = numeric
-            ? /^\d+(\.\d{1,2})?$/.test(digits)
-              ? digits
-              : undefined
+            ? spokenAmount(clean)
             : [...options]
                 .sort((a, b) => b.length - a.length)
                 .find((o) => clean.toLowerCase().includes(o.toLowerCase())) ||
@@ -174,6 +177,7 @@ export default function Setup() {
             throw new Error("Please say the amount in digits or type it.");
           answer(selected, value);
         } finally {
+          request.current = null;
           if (file.exists) file.delete();
         }
         mode("");
@@ -192,7 +196,7 @@ export default function Setup() {
       }
     } catch (e) {
       mode("");
-      problem(e);
+      if (!(e instanceof Error && e.message === "Cancelled.")) problem(e);
     }
   }
   function go(next: number) {

@@ -9,7 +9,7 @@ import { shareAsync } from "expo-sharing";
 import { Page, T, Label, Btn, Card, Nemo, muted, wrap, money } from "../src/ui";
 import { EntryForm, valid } from "../src/EntryForm";
 import { useNemo, problem } from "../src/store";
-import { api } from "../src/api";
+import { api, warmServer } from "../src/api";
 import { sum, type Entry } from "../src/finance";
 export default function Statement() {
   const { s, token, update } = useNemo();
@@ -30,11 +30,14 @@ export default function Statement() {
   );
   async function pick() {
     try {
+      warmServer();
       const r = await Picker.getDocumentAsync({
         type: "application/pdf",
         copyToCacheDirectory: true,
       });
       if (!r.canceled) {
+        if ((r.assets[0].size ?? 0) > 6 * 1024 * 1024)
+          throw new Error("Choose a PDF under 6 MB.");
         choose(r.assets[0]);
         set([]);
         select(undefined);
@@ -63,19 +66,21 @@ export default function Statement() {
   async function parse() {
     if (!file) return;
     wait(true);
-    ctrl.current = new AbortController();
+    const controller = new AbortController();
+    ctrl.current = controller;
     try {
       const result = await api<{ rows: Entry[] }>(
         "/statement",
         token,
         new File(file.uri),
         "POST",
-        ctrl.current.signal,
+        controller.signal,
       );
-      set(result.rows);
+      if (!controller.signal.aborted) set(result.rows);
     } catch (e) {
-      problem(e);
+      if (!controller.signal.aborted) problem(e);
     } finally {
+      ctrl.current = null;
       wait(false);
     }
   }

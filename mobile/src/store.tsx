@@ -6,11 +6,11 @@ import {
   useEffect,
   type ReactNode,
 } from "react";
-import { Alert, View, ActivityIndicator } from "react-native";
+import { Alert, View, ActivityIndicator, AppState } from "react-native";
 import * as Secure from "expo-secure-store";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
-import { api, ApiError } from "./api";
+import { api, ApiError, warmServer } from "./api";
 import { initial, type State } from "./finance";
 import { checkLimit, sync } from "./reminders";
 import { Page, T, Btn, Skeleton, mint, ConnectionStatus, Card } from "./ui";
@@ -50,8 +50,8 @@ function useSession() {
       wait(false);
     }
   }
-  async function load(t: string) {
-    const next = await api<Workspace>("/me", t);
+  async function load(t: string, created?: Workspace) {
+    const next = created ?? (await api<Workspace>("/me", t));
     await Secure.setItemAsync("session", t);
     set(next);
     key(t);
@@ -64,6 +64,7 @@ function useSession() {
     try {
       const t = await Secure.getItemAsync("session");
       if (t) await load(t);
+      else warmServer();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) await clear();
       else fail(true);
@@ -73,6 +74,10 @@ function useSession() {
   }
   useEffect(() => {
     void restore();
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") warmServer();
+    });
+    return () => listener.remove();
   }, []);
   async function clear() {
     await Secure.deleteItemAsync("session");
@@ -119,7 +124,13 @@ function useSession() {
           "",
           { email, password },
         );
-        await load(auth.token);
+        // Only a successful /signup guarantees a fresh revision-zero workspace.
+        await load(
+          auth.token,
+          signup
+            ? { email: email.trim().toLowerCase(), state: initial, rev: 0 }
+            : undefined,
+        );
       }),
     logout: (remove = false) =>
       work(async () => {
