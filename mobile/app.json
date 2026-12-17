@@ -3,13 +3,13 @@
     "name": "Nemo AI",
     "slug": "nemoai",
     "owner": "nemoais-team",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "scheme": "nemofinance",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.saii.nemofinance",
-      "versionCode": 2,
+      "versionCode": 3,
       "allowBackup": false,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [

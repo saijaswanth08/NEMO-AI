@@ -1,3 +1,12 @@
+let mockDone: (text: string) => void;
+const mockPicker = jest.fn();
+jest.mock("../src/LocalReader", () => ({
+  LocalReader: ({ done }: { done: (text: string) => void }) => {
+    mockDone = done;
+    return null;
+  },
+}));
+import { api } from "../src/api";
 import { render, screen, fireEvent, act } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { initial } from "../src/finance";
@@ -39,7 +48,7 @@ jest.mock("../src/reminders", () => ({
   reminders: { budget: "Monthly budget check" },
 }));
 jest.mock("expo-document-picker", () => ({
-  getDocumentAsync: async () => ({ canceled: true }),
+  getDocumentAsync: async () => mockPicker() ?? { canceled: true },
 }));
 jest.mock("react-native-reanimated", () =>
   jest.requireActual("react-native-reanimated/mock"),
@@ -109,4 +118,61 @@ test("cold start guidance appears and mascot switches pose", () => {
   } finally {
     jest.useRealTimers();
   }
+});
+test("review works before AI returns and a manual correction survives", async () => {
+  mockPicker.mockReturnValueOnce({
+    canceled: false,
+    assets: [{ uri: "file:///mock.pdf", name: "mock.pdf" }],
+  });
+  let finish!: (v: unknown) => void;
+  jest.mocked(api).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  render(<Statement />);
+  await act(async () => press("Select PDF"));
+  press("Extract transactions");
+  expect(screen.getByText("Statement review")).toBeTruthy();
+  act(() => mockDone("01/12/2026 UPI/Alex/Cafe/1234 120.00 DR"));
+  expect(api).toHaveBeenCalledWith(
+    "/categories",
+    undefined,
+    { hints: ["cafe"] },
+    "POST",
+    expect.anything(),
+  );
+  expect(screen.queryByText("Confirm import")).toBeNull();
+  press("Correct");
+  press("Shopping");
+  press("Apply correction");
+  press("Confirm import");
+  expect(mockUpdate.mock.calls[0][0].entries[0]).toMatchObject({
+    learned: true,
+    category: "Shopping",
+  });
+  await act(async () => finish({ categories: ["Dining"] }));
+  expect(screen.getByText(/expense · Shopping/)).toBeTruthy();
+});
+test("loan review stays local and imports only payments", async () => {
+  mockPicker.mockReturnValueOnce({
+    canceled: false,
+    assets: [{ uri: "file:///loan.pdf", name: "loan.pdf" }],
+  });
+  render(<Statement />);
+  await act(async () => press("Select PDF"));
+  press("Extract transactions");
+  act(() =>
+    mockDone(
+      "Loan statement\nPrincipal\n01-Nov-2026 Amount Received for Cleared 0.00 120.00 0.00 0.00 0.00 0.00 0 0.00\n- Total - 0.00 120.00 0.00 0.00 0.00 0.00",
+    ),
+  );
+  expect(api).not.toHaveBeenCalled();
+  expect(screen.getByText(/Source columns match/)).toBeTruthy();
+  press("Confirm import");
+  expect(mockUpdate.mock.calls[0][0].entries[0]).toMatchObject({
+    amount: 120,
+    category: "Debt repayment",
+  });
 });

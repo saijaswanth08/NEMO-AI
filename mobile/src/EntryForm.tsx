@@ -7,7 +7,15 @@ export const valid = (x: Entry) =>
   validDate(x.date) &&
   !!x.description.trim() &&
   !!x.category.trim();
-export function EntryForm({ x, set }: { x: Entry; set: (x: Entry) => void }) {
+export function EntryForm({
+  x,
+  set,
+  statement = false,
+}: {
+  x: Entry;
+  statement?: boolean;
+  set: (x: Entry) => void;
+}) {
   function edit(p: Partial<Entry>) {
     set({ ...x, ...p });
   }
@@ -61,7 +69,7 @@ export function EntryForm({ x, set }: { x: Entry; set: (x: Entry) => void }) {
         />
       )}
       <View style={wrap}>
-        {(x.kind === "expense" ? groups : periods).map((v) => (
+        {(x.kind === "expense" ? groups : statement ? [] : periods).map((v) => (
           <Btn
             title={v}
             key={v}

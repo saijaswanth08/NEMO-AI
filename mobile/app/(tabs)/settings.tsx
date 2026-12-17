@@ -60,10 +60,10 @@ export default function Settings() {
         <Label>Privacy</Label>
         <T color={muted}>
           The server stores your profile, activity and conversations. PDF files
-          are processed in memory. Chat sends your profile, monthly totals, up
-          to 80 entries and recent messages to Groq. Voice answers are sent for
-          transcription. Avoid account numbers and use synthetic data during
-          testing.
+          are read on your phone. Generic business terms go to Groq for category
+          suggestions. Chat sends your profile, monthly totals, up to 80 entries
+          and recent messages to Groq. Voice answers are sent for transcription.
+          Avoid account numbers and use synthetic data during testing.
         </T>
       </Card>
       <Btn title="Sign out" on={() => logout()} />

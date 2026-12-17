@@ -1,47 +1,83 @@
 import { useState, useRef, useEffect } from "react";
 import { View, Alert, Platform } from "react-native";
 import { router } from "expo-router";
+import { randomUUID } from "expo-crypto";
 import * as Picker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { getContentUriAsync } from "expo-file-system/legacy";
 import { startActivityAsync } from "expo-intent-launcher";
 import { shareAsync } from "expo-sharing";
-import { Page, T, Label, Btn, Card, Nemo, muted, wrap, money } from "../src/ui";
+import {
+  Page,
+  T,
+  Label,
+  Btn,
+  Card,
+  Nemo,
+  muted,
+  wrap,
+  money,
+  gold,
+  mint,
+} from "../src/ui";
 import { EntryForm, valid } from "../src/EntryForm";
 import { useNemo, problem } from "../src/store";
-import { api, warmServer } from "../src/api";
+import { api } from "../src/api";
 import { sum, type Entry } from "../src/finance";
+import { LocalReader } from "../src/LocalReader";
+import {
+  applySuggestions,
+  confirmRow,
+  reviewStatement,
+  type Review,
+  type Row,
+} from "../src/review";
+
 export default function Statement() {
   const { s, token, update } = useNemo();
   const [file, choose] = useState<Picker.DocumentPickerAsset>(),
-    [rows, set] = useState<Entry[]>([]),
+    [review, set] = useState<Review>(),
     [edit, select] = useState<Entry>(),
-    [busy, wait] = useState(false);
+    [status, show] = useState(""),
+    [ai, note] = useState(""),
+    [only, filter] = useState(false),
+    [limit, more] = useState(8),
+    [error, fail] = useState("");
   const ctrl = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
       ctrl.current?.abort();
       if (file) {
-        const cached = new File(file.uri);
-        if (cached.exists) cached.delete();
+        try {
+          const f = new File(file.uri);
+          if (f.exists) f.delete();
+        } catch {
+          /* Android may have reclaimed its cache. */
+        }
       }
     },
     [file],
   );
   async function pick() {
     try {
-      warmServer();
       const r = await Picker.getDocumentAsync({
         type: "application/pdf",
         copyToCacheDirectory: true,
       });
-      if (!r.canceled) {
-        if ((r.assets[0].size ?? 0) > 6 * 1024 * 1024)
-          throw new Error("Choose a PDF under 6 MB.");
-        choose(r.assets[0]);
-        set([]);
-        select(undefined);
+      if (r.canceled) return;
+      const asset = r.assets[0];
+      if ((asset.size ?? 0) > 6 * 1024 * 1024) {
+        throw Error("Choose a PDF under 6 MB.");
       }
+      ctrl.current?.abort();
+      choose(asset);
+      set(undefined);
+      select(undefined);
+      show("");
+      note("");
+      fail("");
+      filter(false);
+      more(8);
     } catch (e) {
       problem(e);
     }
@@ -63,56 +99,112 @@ export default function Statement() {
       );
     }
   }
-  async function parse() {
-    if (!file) return;
-    wait(true);
-    const controller = new AbortController();
-    ctrl.current = controller;
+  function stop(msg: string) {
+    show("");
+    fail(msg);
+  }
+  function read(text: string) {
     try {
-      const result = await api<{ rows: Entry[] }>(
-        "/statement",
+      const result = reviewStatement(text, s, randomUUID);
+      if (!result.rows.length)
+        return stop(
+          result.loan
+            ? "No supported paid loan entries found. Scheduled amounts are excluded."
+            : "No readable transactions. Use a text PDF with dated rows and amounts.",
+        );
+      set(result);
+      stop("");
+      const hints = [
+        ...new Set(result.rows.flatMap((r) => (r.hint ? [r.hint] : []))),
+      ].slice(0, 40);
+      if (!hints.length) return;
+      const c = new AbortController();
+      ctrl.current = c;
+      note("Asking Nemo about unfamiliar businesses… You can review now.");
+      const timer = setTimeout(() => c.abort(), 15000);
+      void api<{ categories: string[] }>(
+        "/categories",
         token,
-        new File(file.uri),
+        { hints },
         "POST",
-        controller.signal,
-      );
-      if (!controller.signal.aborted) set(result.rows);
+        c.signal,
+      )
+        .then(({ categories }) => {
+          if (c.signal.aborted) return;
+          set(
+            (prev) =>
+              prev && {
+                ...prev,
+                rows: applySuggestions(prev.rows, hints, categories),
+              },
+          );
+          note("AI suggestions are ready. Check them before saving.");
+        })
+        .catch(() => {
+          if (ctrl.current === c)
+            note(
+              "AI unavailable. Review locally suggested categories instead.",
+            );
+        })
+        .finally(() => clearTimeout(timer));
     } catch (e) {
-      if (!controller.signal.aborted) problem(e);
-    } finally {
-      ctrl.current = null;
-      wait(false);
+      stop(e instanceof Error ? e.message : "Unable to read this statement.");
     }
   }
+  const rows = review?.rows ?? [];
   const duplicate = (x: Entry) =>
     s.entries.some(
       (y) =>
         x.date === y.date &&
-        x.description === y.description &&
         x.amount === y.amount &&
-        x.kind === y.kind,
+        x.kind === y.kind &&
+        (x.description === y.description || x.category === "Debt repayment"),
     );
+  const pending = (r: Row) => r.status === "Check" || r.status === "Suggested";
+  const needs = rows.filter(pending);
+  const visible = only && needs.length ? needs : rows;
+  const entries = rows.map((r) => r.entry);
+  function change(fn: (rows: Row[]) => Row[]) {
+    set((prev) => prev && { ...prev, rows: fn(prev.rows) });
+  }
   function submit() {
-    update({ entries: [...rows, ...s.entries] }, () => router.back());
+    if (needs.length || !entries.length) return;
+    const save = () =>
+      update({ entries: [...entries, ...s.entries] }, () => router.back());
+    if (entries.some(duplicate))
+      Alert.alert(
+        "Possible duplicates",
+        "Check these payments against your existing activity.",
+        [{ text: "Review" }, { text: "Import anyway", onPress: save }],
+      );
+    else save();
   }
   return (
-    <Page back>
+    <Page back key={edit ? "edit" : review ? "review" : "file"}>
       <Label>Activity / Import</Label>
-      <T size={31} bold>
-        Bank statement
-      </T>
-      <T color={muted}>
-        Use an unlocked, text-based PDF under 6 MB. Nemo reads it on the server
-        without saving the document. Only approved rows are stored.
+      <T size={30} bold>
+        {edit
+          ? "Check details"
+          : review || status
+            ? "Statement review"
+            : "Bank statement"}
       </T>
       {edit ? (
         <Card>
-          <EntryForm x={edit} set={select} />
+          <EntryForm statement x={edit} set={select} />
+          <T color={muted}>
+            For expenses, Nemo remembers this choice from saved activity. Remove
+            the entry to forget it.
+          </T>
           <Btn
             title="Apply correction"
-            disabled={!valid(edit)}
+            disabled={!valid(edit) || edit.period !== "Once"}
             on={() => {
-              set(rows.map((x) => (x.id === edit.id ? edit : x)));
+              change((list) =>
+                list.map((r) =>
+                  r.entry.id === edit.id ? confirmRow(r, edit) : r,
+                ),
+              );
               select(undefined);
             }}
           />
@@ -120,74 +212,169 @@ export default function Statement() {
         </Card>
       ) : (
         <>
-          <Btn
-            soft
-            title={file ? "Replace PDF" : "Select PDF"}
-            disabled={busy}
-            on={pick}
-          />
-          {file && (
+          {!review && !status && (
+            <T color={muted}>
+              Choose an unlocked text PDF up to 6 MB and 30 pages. Reading
+              happens on this phone. Only generic merchant terms go to Groq for
+              suggestions. Confirmed rows save to your account.
+            </T>
+          )}
+          {!status && (
+            <Btn soft title={file ? "Replace PDF" : "Select PDF"} on={pick} />
+          )}
+          {file && !review && (
             <Card>
               <T bold>{file.name}</T>
-              <Btn soft title="Preview document" on={preview} />
-              {busy ? (
+              {status ? (
                 <>
+                  <LocalReader
+                    uri={file.uri}
+                    done={read}
+                    fail={stop}
+                    progress={show}
+                  />
                   <Nemo busy />
-                  <T>Uploading and reading transactions…</T>
-                  <Btn soft title="Cancel" on={() => ctrl.current?.abort()} />
+                  <T>{status}</T>
+                  <Btn soft title="Cancel" on={() => stop("")} />
                 </>
               ) : (
-                !rows.length && <Btn title="Extract transactions" on={parse} />
+                <>
+                  <Btn soft title="Preview document" on={preview} />
+                  {!!error && <T color={gold}>{error}</T>}
+                  <Btn
+                    title="Extract transactions"
+                    on={() => {
+                      fail("");
+                      show("Reading on this phone…");
+                    }}
+                  />
+                </>
               )}
             </Card>
           )}
-          {!!rows.length && (
+          {review && (
             <>
               <Card glow>
-                <Label>{rows.length} rows to review</Label>
-                <T>
-                  In {money(sum(rows.filter((x) => x.kind === "income")))} / Out{" "}
-                  {money(sum(rows.filter((x) => x.kind === "expense")))}
+                <Label>
+                  {review.loan ? "Loan statement" : "Bank statement"} ·{" "}
+                  {rows.length} entries
+                </Label>
+                <T bold size={24}>
+                  {money(sum(entries.filter((e) => e.kind === "expense")))} out
                 </T>
-                <T color={muted}>
-                  Check against the PDF. Missing signs default to spending. Some
-                  lines may be skipped.
-                </T>
-              </Card>
-              {rows.map((x) => (
-                <Card key={x.id}>
-                  <T bold>
-                    {x.description} · {money(x.amount)}
-                  </T>
+                {!review.loan && (
                   <T>
-                    {x.date} · {x.kind} · {x.category}
+                    {money(sum(entries.filter((e) => e.kind === "income")))} in
                   </T>
-                  {duplicate(x) && <T color="#ffcc88">Possible duplicate</T>}
-                  <View style={wrap}>
-                    <Btn soft title="Correct" on={() => select(x)} />
-                    <Btn
-                      soft
-                      title="Exclude"
-                      on={() => set(rows.filter((r) => r.id !== x.id))}
-                    />
-                  </View>
-                </Card>
-              ))}
-              <Btn
-                title="Confirm import"
-                on={() =>
-                  rows.some(duplicate)
-                    ? Alert.alert(
-                        "Possible duplicates",
-                        "Import these rows anyway?",
-                        [
-                          { text: "Review" },
-                          { text: "Import", onPress: submit },
-                        ],
-                      )
-                    : submit()
-                }
-              />
+                )}
+                <T>
+                  {rows.filter((r) => r.status === "Automatic").length}{" "}
+                  automatic ·{" "}
+                  {rows.filter((r) => r.status === "Suggested").length}{" "}
+                  suggested · {rows.filter((r) => r.status === "Check").length}{" "}
+                  uncertain ·{" "}
+                  {rows.filter((r) => r.status === "Confirmed").length}{" "}
+                  confirmed
+                </T>
+                {review.loan && (
+                  <>
+                    {review.outstanding !== undefined && (
+                      <T>
+                        Outstanding on statement · {money(review.outstanding)}
+                      </T>
+                    )}
+                    <T color={review.reconciled ? mint : gold}>
+                      {review.reconciled
+                        ? "Source columns match statement totals."
+                        : "Source totals unverified. Check each payment."}
+                    </T>
+                    <T color={muted}>
+                      Payments and paid fees only. Dues, bounced attempts,
+                      adjustments and principal or interest breakdowns stay out.
+                      Outstanding is for reference.
+                    </T>
+                  </>
+                )}
+                {!!review.unread && (
+                  <T color={gold}>
+                    {review.unread} dated rows could not be read. Check the PDF.
+                  </T>
+                )}
+                {!!ai && <T color={muted}>{ai}</T>}
+                <Btn soft title="Compare with PDF" on={preview} />
+                {needs.length > 0 ? (
+                  <Btn
+                    title={
+                      only
+                        ? "Show all"
+                        : "Review " + needs.length + " uncertain or suggested"
+                    }
+                    on={() => {
+                      filter(!only);
+                      more(8);
+                    }}
+                  />
+                ) : rows.length ? (
+                  <Btn title="Confirm import" on={submit} />
+                ) : (
+                  <T>No payments selected.</T>
+                )}
+              </Card>
+              <T color={muted}>
+                Check amounts and direction. Exclude transfers between your
+                accounts. Only import payments once.
+              </T>
+              {visible.slice(0, limit).map((r) => {
+                const x = r.entry;
+                return (
+                  <Card key={x.id}>
+                    <T color={pending(r) ? gold : mint}>
+                      {r.status} · {r.reason}
+                    </T>
+                    <T bold size={19}>
+                      {x.description} · {money(x.amount)}
+                    </T>
+                    <T>
+                      {x.date} · {x.kind} · {x.category}
+                    </T>
+                    {r.recurring && <T color={mint}>Repeats about monthly</T>}
+                    {duplicate(x) && <T color={gold}>Possible duplicate</T>}
+                    <View style={wrap}>
+                      {pending(r) && (
+                        <Btn
+                          title="Accept"
+                          on={() =>
+                            change((list) =>
+                              list.map((a) =>
+                                a.entry.id === x.id ? confirmRow(a, x) : a,
+                              ),
+                            )
+                          }
+                        />
+                      )}
+                      <Btn soft title="Correct" on={() => select(x)} />
+                      <Btn
+                        soft
+                        title="Exclude"
+                        on={() =>
+                          change((list) =>
+                            list.filter((a) => a.entry.id !== x.id),
+                          )
+                        }
+                      />
+                    </View>
+                  </Card>
+                );
+              })}
+              {visible.length > limit && (
+                <Btn soft title="Show more" on={() => more(limit + 8)} />
+              )}
+              {needs.length > 0 && (
+                <T color={gold}>
+                  Accept, correct or exclude {needs.length} remaining before
+                  importing.
+                </T>
+              )}
             </>
           )}
         </>

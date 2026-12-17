@@ -29,3 +29,5 @@ credentials.json
 *.p12
 *.mobileprovision
 backend/data/
+
+mobile/src/pdf.generated.js
