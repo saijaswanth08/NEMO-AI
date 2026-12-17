@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import { fileURLToPath } from "node:url";
 import { openDatabase } from "./db.ts";
 import { randomBytes, scrypt, createHash, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -24,6 +25,13 @@ app.use(
   rateLimit({ windowMs: 60000, limit: 150 }),
   express.json({ limit: "2mb" }),
 );
+// Only the two fictional fixtures are public. Never serve user uploads.
+for (const file of ["Nemo-bank.pdf", "Nemo-loan.pdf"]) {
+  const path = fileURLToPath(new URL(file, import.meta.url));
+  app.get("/samples/" + file, (_, res) => {
+    res.download(path, file);
+  });
+}
 app.get("/health", async (_, r) => {
   await db.get("SELECT 1");
   r.json({ ok: true });

@@ -3,6 +3,8 @@
 !backend/src/
 !backend/src/*.ts
 !backend/src/supabase-ca.crt
+!backend/src/Nemo-bank.pdf
+!backend/src/Nemo-loan.pdf
 !backend/package*.json
 !mobile/
 !mobile/src/

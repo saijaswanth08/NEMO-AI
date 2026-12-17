@@ -1,0 +1,51 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+5 0 obj
+<< /Length 1837 >>
+stream
+0.04 0.16 0.18 rg 0 606 612 186 re f
+0.45 0.96 0.8 rg BT /F1 11 Tf 38 750 Td (N E M O    /    F I C T I O N A L    D A T A) Tj ET
+1 1 1 rg BT /F1 29 Tf 38 690 Td (Account activity) Tj ET
+0.81 0.92 0.89 rg BT /F1 13 Tf 38 646 Td (November and December 2026    /    7 entries) Tj ET
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 558 Td (Date             Description                                Amount    Direction) Tj ET
+0.93 0.98 0.96 rg 30 510 552 33 re f
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 522 Td (01-Nov-2026      UPI/Alex/101                            12,000.00    DR) Tj ET
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 486 Td (01-Dec-2026      Salary                                  50,000.00    CR) Tj ET
+0.93 0.98 0.96 rg 30 438 552 33 re f
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 450 Td (02-Dec-2026      UPI/Alex/102                            12,000.00    DR) Tj ET
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 414 Td (03-Dec-2026      UPI/Blinkit/103                          1,800.00    DR) Tj ET
+0.93 0.98 0.96 rg 30 366 552 33 re f
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 378 Td (04-Dec-2026      Uber                                       350.00    DR) Tj ET
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 342 Td (05-Dec-2026      Harbor Cafe                                210.00    DR) Tj ET
+0.93 0.98 0.96 rg 30 294 552 33 re f
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 306 Td (06-Dec-2026      UPI/Sam/104                                500.00    DR) Tj ET
+0.04 0.45 0.39 rg BT /F1 11 Tf 38 150 Td (TEST NOTES) Tj ET
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 124 Td (Set Housing to INR 12,000 during setup to try the recurring suggestion.) Tj ET
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 106 Td (Check the cafe suggestion and decide how to classify Sam.) Tj ET
+0.04 0.16 0.18 rg BT /F1 10 Tf 38 42 Td (NEMO.AI     /     SAMPLE ONLY                                            INR     /     01) Tj ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000309 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+2198
+%%EOF

@@ -60,6 +60,14 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
   }
   const credentials = { email: "one@example.org", password: "test-only-123" };
   await request("/health", 200);
+  for (const file of ["Nemo-bank.pdf", "Nemo-loan.pdf"]) {
+    const response = await fetch(base + "/samples/" + file);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "application/pdf");
+    assert.match(response.headers.get("content-disposition")!, /^attachment/);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), readFileSync("src/" + file));
+  }
+  await request("/samples/server.ts", 401);
   await request("/me", 401);
   await request("/signup", 400, "", { ...credentials, password: "abc" });
   const { token } = await request("/signup", 200, "", credentials);
