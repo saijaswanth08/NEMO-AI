@@ -20,7 +20,7 @@ Mobile cases include an Expo Router integration test with native dependencies mo
 
 ## Release limitations
 
-- After dependency overrides the mobile production audit reported 62 moderate findings and zero high or critical findings. Backend audit returned zero. Review the remaining transitive dependencies before real financial use.
+- On 17 December the mobile audit reported 62 moderate findings and one high finding in tar, a build tool used by Expo CLI. SDK 54 failed prebuild with tar 8.0.2. A clean install and Android prebuild passed with 7.5.24. Review the advisory before processing untrusted archives. Backend audit returned zero. Review the remaining transitive dependencies before real financial use.
 - Live backend/live-check.mjs used a temporary synthetic account and deleted it. The four-row PDF yielded INR 50,000 received, 14,150 spent, 35,850 net and 5,850 left of 20,000. Groq identified Housing at 12,000 and answered the follow-up with 6,850 after a hypothetical 1,000 reduction. Whisper transcribed the synthetic M4A as 50000 rupees. Phone microphone input remains unverified.
 - The PDF fixture exercises one layout. No OCR, password support or assurance of coverage for arbitrary bank layouts. Use fictional statements only.
 - Physical installation, native interaction quality and a recorded walkthrough remain outstanding.
