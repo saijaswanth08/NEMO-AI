@@ -66,6 +66,25 @@ export async function openDatabase() {
     "CREATE TABLE IF NOT EXISTS nemo_private.users(email TEXT PRIMARY KEY,salt TEXT NOT NULL,hash BYTEA NOT NULL,state TEXT NOT NULL,rev INTEGER NOT NULL DEFAULT 0)",
     [],
   );
+  if (!sqlite) {
+    await query(
+      "ALTER TABLE nemo_private.users ADD COLUMN IF NOT EXISTS google_sub TEXT",
+      [],
+    );
+  } else if (
+    !(
+      await query(
+        "SELECT name FROM pragma_table_info('users') WHERE name='google_sub'",
+        [],
+      )
+    ).rows.length
+  ) {
+    await query("ALTER TABLE users ADD COLUMN google_sub TEXT", []);
+  }
+  await query(
+    "CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub ON nemo_private.users(google_sub)",
+    [],
+  );
   await query(
     "CREATE TABLE IF NOT EXISTS nemo_private.sessions(id TEXT PRIMARY KEY,email TEXT NOT NULL REFERENCES nemo_private.users(email) ON DELETE CASCADE,expires BIGINT NOT NULL)",
     [],

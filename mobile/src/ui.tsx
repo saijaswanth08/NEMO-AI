@@ -145,7 +145,12 @@ export function Btn({
     </Pressable>
   );
 }
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({
+  label,
+  trailing,
+  error,
+  ...props
+}: TextInputProps & { label: string; trailing?: ReactNode; error?: string }) {
   return (
     <View style={{ gap: 7 }}>
       {!!label && (
@@ -153,22 +158,37 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
           {label}
         </T>
       )}
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor="#82919c"
-        selectionColor={mint}
-        style={{
-          fontSize: 17,
-          color: white,
-          borderRadius: 16,
-          padding: 15,
-          minHeight: 54,
-          borderWidth: 1,
-          borderColor: "#30414a",
-          backgroundColor: "#101920",
-        }}
-        {...props}
-      />
+      <View style={{ justifyContent: "center" }}>
+        <TextInput
+          accessibilityLabel={label}
+          placeholderTextColor="#82919c"
+          selectionColor={mint}
+          style={{
+            fontSize: 17,
+            color: white,
+            borderRadius: 16,
+            padding: 15,
+            paddingRight: trailing ? 56 : 15,
+            minHeight: 54,
+            borderWidth: 1,
+            borderColor: error ? "#ff9f96" : "#30414a",
+            backgroundColor: "#101920",
+          }}
+          {...props}
+        />
+        {trailing && (
+          <View style={{ position: "absolute", right: 4 }}>{trailing}</View>
+        )}
+      </View>
+      {error && (
+        <Text
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={{ color: "#ffada5", fontSize: 14 }}
+        >
+          {error}
+        </Text>
+      )}
     </View>
   );
 }

@@ -16,6 +16,7 @@ import {
 } from "../../mobile/src/finance.ts";
 import { chat, listen, Failure, categorize } from "./ai.ts";
 import { extract } from "./statement.ts";
+import { googleClientId, verifyGoogle } from "./google.ts";
 export const db = await openDatabase();
 const app = express();
 if (process.env.RENDER === "true") app.set("trust proxy", 1);
@@ -35,6 +36,9 @@ for (const file of ["Nemo-bank.pdf", "Nemo-loan.pdf"]) {
 app.get("/health", async (_, r) => {
   await db.get("SELECT 1");
   r.json({ ok: true });
+});
+app.get("/google/config", (_, r) => {
+  r.json({ clientId: googleClientId() || null });
 });
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const auth = z.object({
@@ -65,20 +69,55 @@ app.post(
         throw new Failure(409, "Unable to register. Try signing in.");
     } else if (!row || !timingSafeEqual(hash, row.hash as Uint8Array))
       throw new Failure(401, "Check your email and password.");
-    const token = randomBytes(32).toString("hex");
-    await db.run(
-      "DELETE FROM nemo_private.sessions WHERE expires<=$1",
-      Date.now(),
-    );
-    await db.run(
-      "INSERT INTO nemo_private.sessions VALUES($1,$2,$3)",
-      digest(token),
-      email,
-      Date.now() + 30 * 86400000,
-    );
-    res.json({ token });
+    res.json(await createSession(email));
   },
 );
+async function createSession(email: string) {
+  const token = randomBytes(32).toString("hex");
+  await db.run(
+    "DELETE FROM nemo_private.sessions WHERE expires<=$1",
+    Date.now(),
+  );
+  await db.run(
+    "INSERT INTO nemo_private.sessions VALUES($1,$2,$3)",
+    digest(token),
+    email,
+    Date.now() + 30 * 86400000,
+  );
+  return { token };
+}
+const googleLimit = rateLimit({ windowMs: 60000, limit: 12 });
+const googleInput = z
+  .object({ idToken: z.string().min(20).max(8192) })
+  .strict();
+app.post("/google", googleLimit, async (req, res) => {
+  const { sub, email } = await verifyGoogle(
+    googleInput.parse(req.body).idToken,
+  );
+  // A matching email alone never grants access to an existing workspace.
+  const existing = await db.get(
+    "SELECT email FROM nemo_private.users WHERE google_sub=$1",
+    sub,
+  );
+  if (existing) {
+    res.json(await createSession(String(existing.email)));
+    return;
+  }
+  const created = await db.run(
+    "INSERT INTO nemo_private.users(email,salt,hash,state,google_sub) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+    email,
+    randomBytes(16).toString("hex"),
+    randomBytes(64),
+    JSON.stringify(initial),
+    sub,
+  );
+  if (!created)
+    throw new Failure(
+      409,
+      "Sign in with your Nemo password first. Then choose Connect Google in Settings.",
+    );
+  res.json(await createSession(email));
+});
 app.use(async (req, res, next) => {
   const id = digest(req.headers.authorization?.replace(/^Bearer /, "") || "");
   const user = await db.get(
@@ -98,6 +137,31 @@ app.use(async (req, res, next) => {
 app.get("/me", (_, res) => {
   const { email, state, rev } = res.locals;
   res.json({ email, state, rev });
+});
+app.post("/google/link", googleLimit, async (req, res) => {
+  const { email, sub } = await verifyGoogle(
+    googleInput.parse(req.body).idToken,
+  );
+  if (email !== res.locals.email)
+    throw new Failure(403, "Choose the Google account with your Nemo email.");
+  const existing = await db.get(
+    "SELECT email FROM nemo_private.users WHERE google_sub=$1",
+    sub,
+  );
+  if (existing?.email === email) {
+    res.json({ ok: true });
+    return;
+  }
+  if (
+    existing ||
+    !(await db.run(
+      "UPDATE nemo_private.users SET google_sub=$1 WHERE email=$2 AND google_sub IS NULL",
+      sub,
+      email,
+    ))
+  )
+    throw new Failure(409, "A different Google account is already linked.");
+  res.json({ ok: true });
 });
 app.delete("/me", async (_, res) => {
   await db.run(

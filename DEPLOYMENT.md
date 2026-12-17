@@ -33,3 +33,9 @@ npx.cmd eas-cli@latest build --platform android --profile preview
 ```
 
 Use the existing EAS-managed Android signing key for updates. Download the APK from the completed build and follow [the device checklist](TESTING.md). Use synthetic data only.
+
+## Google sign-in on Android
+
+The NEMO Android OAuth client must match package com.saii.nemofinance and the EAS signing certificate used for the installed APK. Register a Web client in the same Google Cloud project as the Android client. Set GOOGLE_WEB_CLIENT_ID on Render to the public Web client ID. No client secret or service account file is needed. GET /google/config returns only this public ID. Without it the app keeps password sign-in available and hides Google actions.
+
+Google sign-in requires a new native APK for the first installation of this feature. To test, use a new Google identity, finish setup, sign out and return. For an existing password-based account, sign in first and choose Connect Google in Settings with the matching email. Verify that choosing a different identity is rejected. Google ID tokens are verified on the backend, and returning accounts are identified by the Google subject ID.

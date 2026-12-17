@@ -65,7 +65,10 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "application/pdf");
     assert.match(response.headers.get("content-disposition")!, /^attachment/);
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), readFileSync("src/" + file));
+    assert.deepEqual(
+      Buffer.from(await response.arrayBuffer()),
+      readFileSync("src/" + file),
+    );
   }
   await request("/samples/server.ts", 401);
   await request("/me", 401);
@@ -123,6 +126,41 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
     "POST",
     "audio/mp4",
   );
+  delete process.env.GOOGLE_WEB_CLIENT_ID;
+  const data = { idToken: "test-identifier-not-a-real-id-token" };
+  await request("/google", 503, "", data);
+  const { OAuth2Client } = await import("google-auth-library");
+  const aud = "123456789-test.apps.googleusercontent.com";
+  process.env.GOOGLE_WEB_CLIENT_ID = aud;
+  let payload = {
+    sub: "synthetic-sub",
+    email: "new@example.org",
+    email_verified: false,
+    aud,
+  };
+  const verifier = t.mock.method(
+    OAuth2Client.prototype,
+    "verifyIdToken",
+    async (input: { audience: string }) => {
+      assert.equal(input.audience, aud);
+      return { getPayload: () => payload };
+    },
+  );
+  await request("/google", 403, "", data);
+  payload.email_verified = true;
+  const google = await request("/google", 200, "", data);
+  assert.equal((await request("/me", 200, google.token)).email, payload.email);
+  await request("/google/link", 403, token, data);
+  await request("/me", 200, google.token, undefined, "DELETE");
+  payload = { ...payload, sub: "existing", email: credentials.email };
+  await request("/google", 409, "", data);
+  await request("/google/link", 200, token, data);
+  const linked = await request("/google", 200, "", data);
+  assert.deepEqual((await request("/me", 200, linked.token)).state, state);
+  payload.aud = "wrong";
+  await request("/google", 403, "", data);
+  verifier.mock.restore();
+  delete process.env.GOOGLE_WEB_CLIENT_ID;
   await request("/logout", 200, token, undefined, "POST");
   await request("/me", 401, token);
   const fresh = await request("/login", 200, "", credentials);

@@ -6,9 +6,12 @@ import { EntryForm, valid } from "../src/EntryForm";
 import { day, initial as mockInitial, type Entry } from "../src/finance";
 import { router } from "expo-router";
 const mockLogin = jest.fn();
+const mockGoogle = jest.fn();
 jest.mock("../src/store", () => ({
   useNemo: () => ({
     login: mockLogin,
+    googleLogin: mockGoogle,
+    googleEnabled: true,
     s: { ...mockInitial, profile: { name: "Sam" }, limits: { Monthly: 3000 } },
   }),
 }));
@@ -69,4 +72,37 @@ test("edit expense, reject invalid date and convert to income forecast", () => {
   fireEvent.press(screen.getByText("Income"));
   fireEvent.press(screen.getByText("Weekly"));
   expect(current!.period).toBe("Weekly");
+});
+test.each(["Create my account", "Sign in"])(
+  "password feedback and visibility on %s",
+  (mode) => {
+    render(<Welcome />);
+    fireEvent.press(screen.getByText(mode));
+    const password = () => screen.getByLabelText(/Password/);
+    fireEvent.changeText(password(), "1234567");
+    expect(screen.getByText(/Add 1 more character\./)).toBeTruthy();
+    expect(password().props.secureTextEntry).toBe(true);
+    fireEvent.press(screen.getByLabelText("Show password"));
+    expect(password().props.secureTextEntry).toBe(false);
+    expect(password().props.value).toBe("1234567");
+    fireEvent.press(screen.getByLabelText("Hide password"));
+    expect(password().props.secureTextEntry).toBe(true);
+    fireEvent.changeText(password(), "12345678");
+    expect(screen.queryByText(/Add 1 more character/)).toBeNull();
+    fireEvent.press(screen.getByLabelText("Show password"));
+    fireEvent.press(
+      screen.getByText(
+        mode === "Sign in"
+          ? "Create a new account"
+          : "Already a member? Sign in",
+      ),
+    );
+    expect(password().props.secureTextEntry).toBe(true);
+    expect(password().props.value).toBe("");
+  },
+);
+test("Google can be selected without entering a password", () => {
+  render(<Welcome />);
+  fireEvent.press(screen.getByText("Continue with Google"));
+  expect(mockGoogle).toHaveBeenCalledTimes(1);
 });

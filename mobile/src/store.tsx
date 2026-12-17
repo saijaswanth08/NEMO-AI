@@ -12,6 +12,7 @@ import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { api, ApiError, warmServer } from "./api";
 import { initial, type State } from "./finance";
+import { chooseGoogle } from "./google";
 import { checkLimit, sync } from "./reminders";
 import { Page, T, Btn, Skeleton, mint, ConnectionStatus, Card } from "./ui";
 type Workspace = { state: State; email: string; rev: number };
@@ -23,6 +24,7 @@ export function useNemo() {
   return useContext(Context)!;
 }
 function useSession() {
+  const [googleClient, configureGoogle] = useState("");
   const [w, set] = useState<Workspace>({ email: "", state: initial, rev: 0 }),
     [token, key] = useState(""),
     [busy, wait] = useState(false),
@@ -74,8 +76,17 @@ function useSession() {
   }
   useEffect(() => {
     void restore();
+    function getConfig() {
+      void api<{ clientId: string | null }>("/google/config")
+        .then(({ clientId }) => configureGoogle(clientId || ""))
+        .catch(() => {});
+    }
+    getConfig();
     const listener = AppState.addEventListener("change", (state) => {
-      if (state === "active") warmServer();
+      if (state === "active") {
+        warmServer();
+        getConfig();
+      }
     });
     return () => listener.remove();
   }, []);
@@ -117,6 +128,22 @@ function useSession() {
     failed,
     restore,
     clear,
+    googleEnabled: !!googleClient,
+    googleLogin: () =>
+      work(async () => {
+        const idToken = await chooseGoogle(googleClient);
+        if (!idToken) return;
+        if (token) {
+          await api("/google/link", token, { idToken });
+          Alert.alert(
+            "Google connected",
+            "Next time, choose Continue with Google.",
+          );
+        } else {
+          const auth = await api<{ token: string }>("/google", "", { idToken });
+          await load(auth.token);
+        }
+      }),
     login: (email: string, password: string, signup: boolean) =>
       work(async () => {
         const auth = await api<{ token: string }>(

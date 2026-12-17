@@ -4,7 +4,8 @@ import { useNemo } from "../../src/store";
 import { Page, Card, Label, T, Btn, muted, row } from "../../src/ui";
 import { reminders, sync } from "../../src/reminders";
 export default function Settings() {
-  const { s, email, logout, work, save } = useNemo();
+  const { s, email, logout, work, save, googleEnabled, googleLogin } =
+    useNemo();
   return (
     <Page>
       <Label>Workspace</Label>
@@ -16,6 +17,7 @@ export default function Settings() {
           {s.profile.name}
         </T>
         <T color={muted}>{email}</T>
+        {googleEnabled && <Btn soft title="Connect Google" on={googleLogin} />}
         <Btn
           soft
           title="Profile & financial answers"
