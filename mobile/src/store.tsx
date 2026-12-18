@@ -6,7 +6,7 @@ import {
   useEffect,
   type ReactNode,
 } from "react";
-import { Alert, View, ActivityIndicator, AppState } from "react-native";
+import { Alert, View, AppState } from "react-native";
 import * as Secure from "expo-secure-store";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
@@ -14,7 +14,7 @@ import { api, ApiError, warmServer } from "./api";
 import { initial, type State } from "./finance";
 import { chooseGoogle } from "./google";
 import { checkLimit, sync } from "./reminders";
-import { Page, T, Btn, Skeleton, mint, ConnectionStatus, Card } from "./ui";
+import { Page, T, Btn, ConnectionStatus } from "./ui";
 type Workspace = { state: State; email: string; rev: number };
 export function problem(e: unknown) {
   Alert.alert("Nemo", e instanceof Error ? e.message : "Please try again.");
@@ -27,16 +27,16 @@ function useSession() {
   const [googleClient, configureGoogle] = useState("");
   const [w, set] = useState<Workspace>({ email: "", state: initial, rev: 0 }),
     [token, key] = useState(""),
-    [busy, wait] = useState(false),
+    [busy, wait] = useState(""),
     [opening, open] = useState(true),
     [failed, fail] = useState(false);
   const latest = useRef(w);
   latest.current = w;
   const lock = useRef(false);
-  async function work(job: () => Promise<void>) {
+  async function work(job: () => Promise<void>, label = "Saving changes…") {
     if (lock.current) return;
     lock.current = true;
-    wait(true);
+    wait(label);
     try {
       await job();
     } catch (e) {
@@ -44,12 +44,12 @@ function useSession() {
       if (e instanceof ApiError && [0, 502, 503, 504].includes(e.status)) {
         Alert.alert("Connection interrupted", e.message, [
           { text: "Close" },
-          { text: "Retry", onPress: () => void work(job) },
+          { text: "Retry", onPress: () => void work(job, label) },
         ]);
       } else problem(e);
     } finally {
       lock.current = false;
-      wait(false);
+      wait("");
     }
   }
   async function load(t: string, created?: Workspace) {
@@ -130,58 +130,60 @@ function useSession() {
     clear,
     googleEnabled: !!googleClient,
     googleLogin: () =>
-      work(async () => {
-        const idToken = await chooseGoogle(googleClient);
-        if (!idToken) return;
-        if (token) {
-          await api("/google/link", token, { idToken });
-          Alert.alert(
-            "Google connected",
-            "Next time, choose Continue with Google.",
-          );
-        } else {
-          const auth = await api<{ token: string }>("/google", "", { idToken });
-          await load(auth.token);
-        }
-      }),
+      work(
+        async () => {
+          const idToken = await chooseGoogle(googleClient);
+          if (!idToken) return;
+          if (token) {
+            await api("/google/link", token, { idToken });
+            Alert.alert(
+              "Google connected",
+              "Next time, choose Continue with Google.",
+            );
+          } else {
+            const auth = await api<{ token: string }>("/google", "", {
+              idToken,
+            });
+            await load(auth.token);
+          }
+        },
+        token ? "Connecting Google…" : "Signing in with Google…",
+      ),
     login: (email: string, password: string, signup: boolean) =>
-      work(async () => {
-        const auth = await api<{ token: string }>(
-          signup ? "/signup" : "/login",
-          "",
-          { email, password },
-        );
-        // Only a successful /signup guarantees a fresh revision-zero workspace.
-        await load(
-          auth.token,
-          signup
-            ? { email: email.trim().toLowerCase(), state: initial, rev: 0 }
-            : undefined,
-        );
-      }),
+      work(
+        async () => {
+          const auth = await api<{ token: string }>(
+            signup ? "/signup" : "/login",
+            "",
+            { email, password },
+          );
+          // Only a successful /signup guarantees a fresh revision-zero workspace.
+          await load(
+            auth.token,
+            signup
+              ? { email: email.trim().toLowerCase(), state: initial, rev: 0 }
+              : undefined,
+          );
+        },
+        signup ? "Creating your account…" : "Signing in…",
+      ),
     logout: (remove = false) =>
-      work(async () => {
-        await api(
-          remove ? "/me" : "/logout",
-          token,
-          remove ? undefined : {},
-          remove ? "DELETE" : "POST",
-        );
-        await clear();
-      }),
+      work(
+        async () => {
+          await api(
+            remove ? "/me" : "/logout",
+            token,
+            remove ? undefined : {},
+            remove ? "DELETE" : "POST",
+          );
+          await clear();
+        },
+        remove ? "Deleting your account…" : "Signing out…",
+      ),
   };
 }
 export function Provider({ children }: { children: ReactNode }) {
   const value = useSession();
-  const [showStatus, show] = useState(false);
-  useEffect(() => {
-    if (!value.busy) {
-      show(false);
-      return;
-    }
-    const timer = setTimeout(() => show(true), 1000);
-    return () => clearTimeout(timer);
-  }, [value.busy]);
   const response = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (value.token && value.s.ready && response) {
@@ -190,7 +192,18 @@ export function Provider({ children }: { children: ReactNode }) {
       void Notifications.clearLastNotificationResponseAsync();
     }
   }, [response, value.token, value.s.ready]);
-  if (value.opening) return <Skeleton />;
+  if (value.opening)
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: "#090e12",
+          justifyContent: "center",
+        }}
+      >
+        <ConnectionStatus />
+      </View>
+    );
   if (value.failed)
     return (
       <Page>
@@ -208,24 +221,16 @@ export function Provider({ children }: { children: ReactNode }) {
   return (
     <Context.Provider value={value}>
       {children}
-      {value.busy && (
+      {!!value.busy && (
         <View
           style={{
             position: "absolute",
             inset: 0,
-            backgroundColor: "#0006",
+            backgroundColor: "#070f14f5",
             justifyContent: "center",
           }}
         >
-          {showStatus ? (
-            <View style={{ padding: 28 }}>
-              <Card glow>
-                <ConnectionStatus />
-              </Card>
-            </View>
-          ) : (
-            <ActivityIndicator size="large" color={mint} />
-          )}
+          <ConnectionStatus label={value.busy} />
         </View>
       )}
     </Context.Provider>

@@ -1,3 +1,4 @@
+import { NemoLoader } from "../../src/NemoLoader";
 import { useEffect, useRef, useState } from "react";
 import { View, Alert } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -89,11 +90,7 @@ export default function Chat() {
         <View style={{ gap: 8, padding: 14, backgroundColor: bg }}>
           {!!error && <T color="#ffca90">{error}</T>}
           {waiting ? (
-            <Btn
-              soft
-              title="Thinking…   Cancel"
-              on={() => ctrl.current?.abort()}
-            />
+            <Btn soft title="Cancel" on={() => ctrl.current?.abort()} />
           ) : (
             <View style={row}>
               <View style={{ flex: 1 }}>
@@ -121,9 +118,9 @@ export default function Chat() {
         <Label>Nemo AI</Label>
         <Btn soft title="History  ↗" on={() => router.push("/history")} />
       </View>
-      {!messages.length && (
+      {!messages.length && !waiting && (
         <>
-          <Nemo size={108} busy={waiting} />
+          <Nemo size={108} />
           <T size={30} bold>
             What’s on your mind?
           </T>
@@ -161,10 +158,10 @@ export default function Chat() {
         </View>
       ))}
       {waiting && (
-        <View style={row}>
-          <Nemo busy />
+        <>
           <T>{q}</T>
-        </View>
+          <NemoLoader label="Nemo is thinking…" />
+        </>
       )}
     </Page>
   );

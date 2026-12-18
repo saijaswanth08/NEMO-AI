@@ -1,3 +1,4 @@
+import { NemoLoader } from "../src/NemoLoader";
 import { useState, useEffect, useRef } from "react";
 import { View, Alert } from "react-native";
 import { router } from "expo-router";
@@ -149,6 +150,8 @@ export default function Setup() {
   async function record() {
     try {
       if (status === "Recording") {
+        const controller = new AbortController();
+        request.current = controller;
         mode("Transcribing");
         try {
           await recorder.stop();
@@ -156,7 +159,7 @@ export default function Setup() {
           await setAudioModeAsync({ allowsRecording: false });
         }
         if (!recorder.uri) throw new Error("No recording found.");
-        request.current = new AbortController();
+
         const file = new File(recorder.uri);
         try {
           const { text } = await api<{ text: string }>(
@@ -164,7 +167,7 @@ export default function Setup() {
             token,
             file,
             "POST",
-            request.current.signal,
+            controller.signal,
           );
           const clean = text.replace(/[.!?]$/, "").trim();
           const value = numeric
@@ -195,6 +198,7 @@ export default function Setup() {
         mode("Recording");
       }
     } catch (e) {
+      request.current = null;
       mode("");
       if (!(e instanceof Error && e.message === "Cancelled.")) problem(e);
     }
@@ -247,7 +251,9 @@ export default function Setup() {
           </Label>
           <Bar ratio={(i + 1) / steps.length} />
         </View>
-        <Nemo busy={!!status} saving={review} />
+        {status !== "Opening mic" && status !== "Transcribing" && (
+          <Nemo saving={review} />
+        )}
       </View>
       <T size={30} bold>
         {q}
@@ -325,12 +331,22 @@ export default function Setup() {
                 Audio goes to Groq. Use digits for amounts. Keep answers short
                 and check the text before continuing.
               </T>
+              {(status === "Opening mic" || status === "Transcribing") && (
+                <NemoLoader
+                  compact
+                  label={
+                    status === "Transcribing"
+                      ? "Transcribing your answer…"
+                      : "Opening microphone…"
+                  }
+                />
+              )}
               <Btn
                 soft
                 icon={status ? <Square color={mint} /> : <Mic color={mint} />}
                 title={
                   status === "Transcribing"
-                    ? "Transcribing · Cancel"
+                    ? "Cancel"
                     : status === "Recording"
                       ? "Stop and transcribe"
                       : status || "Speak · " + selected

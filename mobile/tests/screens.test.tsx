@@ -107,14 +107,17 @@ test("empty entries cannot be saved", () => {
   press("Save entry");
   expect(mockUpdate).not.toHaveBeenCalled();
 });
-test("cold start guidance appears and mascot switches pose", () => {
+test("one accessible Nemo loader stays visible during server wake-up", () => {
   jest.useFakeTimers();
   try {
     render(<ConnectionStatus />);
-    fireEvent.press(screen.getByLabelText("Change Nemo pose"));
-    expect(screen.getByLabelText("Nemo holding savings")).toBeTruthy();
+    expect(
+      screen.getByRole("progressbar", { name: "Connecting to Nemo…" }),
+    ).toBeTruthy();
     act(() => jest.advanceTimersByTime(4100));
-    expect(screen.getByText(/Nemo is waking/)).toBeTruthy();
+    expect(
+      screen.getByRole("progressbar", { name: /Nemo is waking/ }),
+    ).toBeTruthy();
   } finally {
     jest.useRealTimers();
   }
@@ -143,6 +146,9 @@ test("review works before AI returns and a manual correction survives", async ()
     "POST",
     expect.anything(),
   );
+  expect(
+    screen.getByRole("progressbar", { name: /Checking categories/ }),
+  ).toBeTruthy();
   expect(screen.queryByText("Confirm import")).toBeNull();
   press("Correct");
   press("Shopping");
@@ -153,6 +159,7 @@ test("review works before AI returns and a manual correction survives", async ()
     category: "Shopping",
   });
   await act(async () => finish({ categories: ["Dining"] }));
+  expect(screen.queryByRole("progressbar")).toBeNull();
   expect(screen.getByText(/expense · Shopping/)).toBeTruthy();
 });
 test("loan review stays local and imports only payments", async () => {
@@ -175,4 +182,39 @@ test("loan review stays local and imports only payments", async () => {
     amount: 120,
     category: "Debt repayment",
   });
+});
+
+test("PDF reading has one cancellable Nemo loader", async () => {
+  mockPicker.mockReturnValueOnce({
+    canceled: false,
+    assets: [{ uri: "file:///mock.pdf", name: "mock.pdf" }],
+  });
+  render(<Statement />);
+  await act(async () => press("Select PDF"));
+  press("Extract transactions");
+  expect(
+    screen.getByRole("progressbar", { name: /Reading on this phone/ }),
+  ).toBeTruthy();
+  press("Cancel");
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(screen.getByText("Extract transactions")).toBeTruthy();
+});
+test("chat cancels without a stale loader", async () => {
+  jest
+    .mocked(api)
+    .mockImplementationOnce(
+      (_p, _t, _d, _m, signal) =>
+        new Promise((_resolve, reject) =>
+          signal?.addEventListener("abort", () => reject(Error("Cancelled."))),
+        ),
+    );
+  render(<Chat />);
+  fireEvent.changeText(screen.getByLabelText("Message Nemo"), "My budget?");
+  press("Send");
+  expect(
+    screen.getByRole("progressbar", { name: /Nemo is thinking/ }),
+  ).toBeTruthy();
+  await act(async () => press("Cancel"));
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(screen.getByText("Retry")).toBeTruthy();
 });

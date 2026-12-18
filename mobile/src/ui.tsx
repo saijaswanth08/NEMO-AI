@@ -1,8 +1,8 @@
+import { NemoLoader } from "./NemoLoader";
 import savingImage from "../assets/nemo0.png";
 import waveImage from "../assets/nemo1.png";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -216,25 +216,23 @@ export function Bar({ ratio }: { ratio: number }) {
 export function Nemo({
   size = 72,
   saving = false,
-  busy = false,
 }: {
   size?: number;
   saving?: boolean;
-  busy?: boolean;
 }) {
   const [peek, pose] = useState(false);
   const y = useSharedValue(0);
   useEffect(() => {
     y.value = withRepeat(
-      withTiming(busy ? -9 : -5, {
-        duration: busy ? 420 : 1650,
+      withTiming(-5, {
+        duration: 1650,
         reduceMotion: ReduceMotion.System,
       }),
       -1,
       true,
     );
     return () => cancelAnimation(y);
-  }, [busy, y]);
+  }, [y]);
   const motion = useAnimatedStyle(() => ({
     transform: [{ translateY: y.value }, { rotate: y.value * 0.4 + "deg" }],
   }));
@@ -273,13 +271,11 @@ export function Page({
   back = false,
   footer,
   bottom = false,
-  loading = false,
 }: {
   children: ReactNode;
   back?: boolean;
   footer?: ReactNode;
   bottom?: boolean;
-  loading?: boolean;
 }) {
   const scroll = useRef<ScrollView>(null);
   return (
@@ -327,13 +323,14 @@ export function Page({
             </Animated.View>
           </ScrollView>
           {footer}
-          {loading && <ActivityIndicator color={mint} />}
         </KeyboardAvoidingView>
       </SafeAreaView>
     </LinearGradient>
   );
 }
-export function ConnectionStatus() {
+export function ConnectionStatus({
+  label = "Connecting to Nemo…",
+}: { label?: string } = {}) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), 4000);
@@ -344,30 +341,13 @@ export function ConnectionStatus() {
       accessibilityLiveRegion="polite"
       style={{ alignItems: "center", gap: 14, padding: 22 }}
     >
-      <Nemo busy size={92} />
-      <T size={20} bold>
-        {slow ? "Nemo is waking up…" : "Connecting to Nemo…"}
-      </T>
+      <NemoLoader label={slow ? "Nemo is waking up…" : label} />
       {slow && (
         <T color={muted}>
           After a quiet spell, the server can take about a minute to wake up.
           Your answers are still here.
         </T>
       )}
-      <ActivityIndicator color={mint} />
     </View>
-  );
-}
-export function Skeleton() {
-  return (
-    <Page>
-      <ConnectionStatus />
-      {[140, 85, 85].map((height, i) => (
-        <View
-          key={i}
-          style={{ height, backgroundColor: surface, borderRadius: 22 }}
-        />
-      ))}
-    </Page>
   );
 }

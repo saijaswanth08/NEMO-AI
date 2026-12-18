@@ -1,3 +1,4 @@
+import { NemoLoader } from "../src/NemoLoader";
 import { useState, useRef, useEffect } from "react";
 import { View, Alert, Platform } from "react-native";
 import { router } from "expo-router";
@@ -13,7 +14,6 @@ import {
   Label,
   Btn,
   Card,
-  Nemo,
   muted,
   wrap,
   money,
@@ -39,7 +39,7 @@ export default function Statement() {
     [review, set] = useState<Review>(),
     [edit, select] = useState<Entry>(),
     [status, show] = useState(""),
-    [ai, note] = useState(""),
+    [ai, note] = useState<string | null>(""),
     [only, filter] = useState(false),
     [limit, more] = useState(8),
     [error, fail] = useState("");
@@ -120,7 +120,7 @@ export default function Statement() {
       if (!hints.length) return;
       const c = new AbortController();
       ctrl.current = c;
-      note("Asking Nemo about unfamiliar businesses… You can review now.");
+      note(null);
       const timer = setTimeout(() => c.abort(), 15000);
       void api<{ categories: string[] }>(
         "/categories",
@@ -130,7 +130,11 @@ export default function Statement() {
         c.signal,
       )
         .then(({ categories }) => {
-          if (c.signal.aborted) return;
+          if (c.signal.aborted) {
+            if (ctrl.current === c)
+              note("Review locally suggested categories.");
+            return;
+          }
           set(
             (prev) =>
               prev && {
@@ -233,8 +237,7 @@ export default function Statement() {
                     fail={stop}
                     progress={show}
                   />
-                  <Nemo busy />
-                  <T>{status}</T>
+                  <NemoLoader label={status} />
                   <Btn soft title="Cancel" on={() => stop("")} />
                 </>
               ) : (
@@ -300,7 +303,14 @@ export default function Statement() {
                     {review.unread} dated rows could not be read. Check the PDF.
                   </T>
                 )}
-                {!!ai && <T color={muted}>{ai}</T>}
+                {ai === null ? (
+                  <NemoLoader
+                    compact
+                    label="Checking categories… You can review now."
+                  />
+                ) : ai ? (
+                  <T color={muted}>{ai}</T>
+                ) : null}
                 <Btn soft title="Compare with PDF" on={preview} />
                 {needs.length > 0 ? (
                   <Btn
