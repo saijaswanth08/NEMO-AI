@@ -4,7 +4,10 @@
     "preview": {
       "distribution": "internal",
       "environment": "preview",
-      "env": { "EXPO_PUBLIC_API_URL": "https://nemo-ai-saijaswanth08.onrender.com" },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://nemo-ai-saijaswanth08.onrender.com",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "646162597684-n2trrqfcnnug8tdarlld7i3eldlr30d0.apps.googleusercontent.com"
+      },
       "android": { "buildType": "apk" }
     }
   }

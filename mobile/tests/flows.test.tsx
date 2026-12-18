@@ -78,6 +78,7 @@ test.each(["Create my account", "Sign in"])(
   (mode) => {
     render(<Welcome />);
     fireEvent.press(screen.getByText(mode));
+    expect(screen.getByText("Continue with Google")).toBeTruthy();
     const password = () => screen.getByLabelText(/Password/);
     fireEvent.changeText(password(), "1234567");
     expect(screen.getByText(/Add 1 more character\./)).toBeTruthy();

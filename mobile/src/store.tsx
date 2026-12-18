@@ -24,7 +24,10 @@ export function useNemo() {
   return useContext(Context)!;
 }
 function useSession() {
-  const [googleClient, configureGoogle] = useState("");
+  // Public OAuth audience, available before the free server wakes up.
+  const [googleClient, configureGoogle] = useState(
+    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "",
+  );
   const [w, set] = useState<Workspace>({ email: "", state: initial, rev: 0 }),
     [token, key] = useState(""),
     [busy, wait] = useState(""),
@@ -78,7 +81,9 @@ function useSession() {
     void restore();
     function getConfig() {
       void api<{ clientId: string | null }>("/google/config")
-        .then(({ clientId }) => configureGoogle(clientId || ""))
+        .then(({ clientId }) => {
+          if (clientId) configureGoogle(clientId);
+        })
         .catch(() => {});
     }
     getConfig();

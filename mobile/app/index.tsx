@@ -52,6 +52,7 @@ export default function Welcome() {
           <T size={31} bold>
             {signup ? "Let’s get started" : "Welcome back"}
           </T>
+          {google}
           <Field
             label="Email"
             keyboardType="email-address"
@@ -107,7 +108,6 @@ export default function Welcome() {
             }
             on={() => switchMode(signup ? "login" : "signup")}
           />
-          {google}
           <T color={muted} size={13}>
             Your profile and transactions are stored on the Nemo server. Chat
             sends financial context to Groq. Voice answers use Groq
