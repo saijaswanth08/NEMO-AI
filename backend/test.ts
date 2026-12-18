@@ -47,6 +47,7 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type") || "", /text\/html/);
     const html = await response.text();
+    assert.equal(html.includes('name="google-site-verification"'), path === "/");
     assert.match(html, /href="\/privacy"/);
     assert.match(html, /href="\/terms"/);
     assert.match(html, /mailto:/);

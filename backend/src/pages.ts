@@ -66,6 +66,7 @@ function page(title: string, intro: string, sections: string[][] = []) {
   const home = !sections.length;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+${home ? '<meta name="google-site-verification" content="oVccb7iRmxjCtU326N4ovL3yQ7MmOdCNcBgPvXeWYXU" />' : ""}
 <title>${title} · NEMO.AI</title><link rel="stylesheet" href="/site.css"><link rel="icon" href="/nemo.png"></head>
 <body><header><a class="brand" href="/">NEMO.AI</a><nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></header>
 <main><div class="hero"><div><small>${home ? "Personal finance prototype" : "Updated 18 December 2026"}</small><h1>${title}</h1><p>${intro}</p></div><img src="/nemo.png" alt="Nemo waving" width="128" height="128"></div>
