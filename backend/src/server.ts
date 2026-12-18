@@ -17,6 +17,7 @@ import {
 import { chat, listen, Failure, categorize } from "./ai.ts";
 import { extract } from "./statement.ts";
 import { googleClientId, verifyGoogle } from "./google.ts";
+import { publicPages } from "./pages.ts";
 export const db = await openDatabase();
 const app = express();
 if (process.env.RENDER === "true") app.set("trust proxy", 1);
@@ -26,7 +27,8 @@ app.use(
   rateLimit({ windowMs: 60000, limit: 150 }),
   express.json({ limit: "2mb" }),
 );
-// Only the two fictional fixtures are public. Never serve user uploads.
+app.use(publicPages);
+// Only the two fictional fixtures are public downloads. Never serve user uploads.
 for (const file of ["Nemo-bank.pdf", "Nemo-loan.pdf"]) {
   const path = fileURLToPath(new URL(file, import.meta.url));
   app.get("/samples/" + file, (_, res) => {

@@ -42,6 +42,23 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
   const addr = server.address();
   if (!addr || typeof addr === "string") throw Error();
   const base = "http://127.0.0.1:" + addr.port;
+  for (const path of ["/", "/privacy", "/terms"]) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type") || "", /text\/html/);
+    const html = await response.text();
+    assert.match(html, /href="\/privacy"/);
+    assert.match(html, /href="\/terms"/);
+    assert.match(html, /mailto:/);
+    assert.ok(!html.includes("<script"));
+    if (path === "/privacy") assert.match(html, /Delete account/);
+    if (path === "/terms") assert.match(html, /Terms and Conditions/);
+  }
+  assert.equal(
+    (await fetch(base + "/nemo.png")).headers.get("content-type"),
+    "image/png",
+  );
+  assert.equal((await fetch(base + "/site.css")).status, 200);
   async function request(
     path: string,
     status: number,
