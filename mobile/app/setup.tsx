@@ -1,6 +1,6 @@
 import { NemoLoader } from "../src/NemoLoader";
 import { useState, useEffect, useRef } from "react";
-import { View, Alert } from "react-native";
+import { View, Alert, Pressable } from "react-native";
 import { router } from "expo-router";
 import {
   useAudioRecorder,
@@ -108,9 +108,51 @@ const steps = [
     "Irregular income",
     "No clear plan",
   ],
-  ["Statement", "Want to use a bank statement?", "pdf", ""],
-  ["Review", "Does this look right?", "review", ""],
 ];
+// Keep the original question offsets as bookmarks for existing accounts.
+const sections = [
+  {
+    start: 0,
+    title: "About you",
+    intro: "What should Nemo call you?",
+    hint: "Only your name is required. You can fill in the rest later.",
+  },
+  {
+    start: 4,
+    title: "Income",
+    intro: "How do you get paid?",
+    hint: "Choose a pay schedule and enter one payment. Leave this blank if your income varies.",
+  },
+  {
+    start: 8,
+    title: "Expenses",
+    intro: "Where does your money go?",
+    hint: "Tap a category to add a monthly estimate, or skip to import a statement on the last screen.",
+  },
+  {
+    start: 13,
+    title: "Goals",
+    intro: "What matters most?",
+    hint: "Choose a goal or type your own. You can edit your answers in Settings.",
+  },
+];
+const spendingFields = groups
+  .filter((g) => g !== "Debt repayment")
+  .map((g) => [
+    "Spending",
+    "How much do you spend on " + g + " each month?",
+    g,
+    g + " · ₹ / month",
+  ]);
+const pages = [
+  steps.slice(0, 4),
+  steps.slice(4, 8),
+  [...spendingFields, ...steps.slice(9, 13)],
+  steps.slice(13),
+];
+function pageFor(step: number) {
+  return step >= 13 ? 3 : step >= 8 ? 2 : step >= 4 ? 1 : 0;
+}
 export default function Setup() {
   const { s, token, update, logout } = useNemo();
   const firstRun = useRef(!s.ready);
@@ -120,16 +162,19 @@ export default function Setup() {
       router.replace("/home");
     }
   }, [s.ready]);
-  const [i, set] = useState(s.ready ? 0 : Math.min(s.step, steps.length - 1)),
+  const [i, set] = useState(s.ready ? 0 : pageFor(s.step)),
     [p, change] = useState(s.profile),
     [key, focus] = useState(""),
+    [expanded, expand] = useState<string[]>(() =>
+      groups.filter((g) => !!s.profile[g]),
+    ),
     [voice, toggle] = useState(false),
     [status, mode] = useState("");
-  const [section, q, k, label, ...options] = steps[i],
-    numeric = label.startsWith("₹"),
-    spending = k === "spending",
-    review = k === "review";
-  const selected = spending ? key || groups[0] : k;
+  const section = sections[i];
+  const fields = pages[i];
+  const [, q, selected, , ...options] =
+    fields.find((f) => f[2] === key) ?? fields[0];
+  const numeric = fields.some((f) => f[2] === selected && f[3].includes("₹"));
   const recorder = useAudioRecorder(speechPreset);
   const request = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -145,7 +190,10 @@ export default function Setup() {
     [],
   );
   function answer(field: string, v: string) {
-    change((prev) => ({ ...prev, [field]: v.slice(0, 200) }));
+    change((prev) => ({
+      ...prev,
+      [field]: v.slice(0, field === "source" ? 100 : 200),
+    }));
   }
   async function record() {
     try {
@@ -203,22 +251,37 @@ export default function Setup() {
       if (!(e instanceof Error && e.message === "Cancelled.")) problem(e);
     }
   }
-  function go(next: number) {
-    if (
-      next > i &&
-      ((k === "name" && !p.name?.trim()) ||
-        (k === "frequency" && p.frequency && !options.includes(p.frequency)) ||
-        (numeric &&
-          (spending ? groups : [k]).some(
-            (f) =>
-              p[f] && (!/^\d+(\.\d{1,2})?$/.test(p[f]) || Number(p[f]) > 1e10),
-          )))
-    )
-      return Alert.alert(
-        "Check your answer",
-        "Enter a name, a listed frequency or a positive amount with up to two decimal places.",
+  function validate() {
+    if (i === 0 && !p.name?.trim()) {
+      Alert.alert("Add your name", "Enter a name so Nemo can greet you.");
+      return false;
+    }
+    if (i === 1 && p.frequency && !periods.slice(0, 4).includes(p.frequency)) {
+      Alert.alert(
+        "Choose a pay schedule",
+        "Pick one of the listed frequencies.",
       );
-    update({ profile: p, step: next }, () => {
+      return false;
+    }
+    for (const [, , field, title] of fields) {
+      if (
+        title.includes("₹") &&
+        p[field] &&
+        (!/^\d+(\.\d{1,2})?$/.test(p[field]) || Number(p[field]) > 1e10)
+      ) {
+        Alert.alert(
+          "Check " + title,
+          "Enter a non-negative amount with up to two decimal places.",
+        );
+        return false;
+      }
+    }
+    return true;
+  }
+  function go(next: number) {
+    if (!validate()) return;
+    update({ profile: p, step: sections[next].start }, () => {
+      toggle(false);
       focus("");
       set(next);
     });
@@ -242,137 +305,183 @@ export default function Setup() {
       if (s.ready) router.replace("/home");
     });
   }
+
+  function chip(title: string, active: boolean, onPress: () => void) {
+    return (
+      <Pressable
+        key={title}
+        disabled={!!status}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active, disabled: !!status }}
+        onPress={onPress}
+        style={{
+          paddingVertical: 11,
+          paddingHorizontal: 14,
+          borderRadius: 22,
+          borderWidth: 1,
+          borderColor: active ? mint : "#385057",
+          backgroundColor: active ? "#174239" : "#132229",
+        }}
+      >
+        <T size={14} color={active ? mint : "#dbe6e9"}>
+          {title}
+        </T>
+      </Pressable>
+    );
+  }
+  function input([, question, field, title, ...choices]: string[]) {
+    const amount = title.includes("₹");
+    const speaking = voice && selected === field;
+    return (
+      <View key={field} style={{ gap: 8 }}>
+        <Field
+          label={title}
+          value={p[field] || ""}
+          editable={!status && field !== "frequency"}
+          keyboardType={amount ? "decimal-pad" : "default"}
+          onChangeText={(v) => answer(field, v)}
+          maxLength={field === "source" ? 100 : 200}
+          placeholder={
+            field === "name"
+              ? "First name"
+              : field === "frequency"
+                ? "Monthly by default"
+                : "Optional"
+          }
+          trailing={
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={"Voice for " + title}
+              disabled={!!status}
+              onPress={() => {
+                focus(field);
+                toggle(!speaking);
+              }}
+              style={{ padding: 13 }}
+            >
+              <Mic color={speaking ? mint : muted} size={21} />
+            </Pressable>
+          }
+        />
+        {!!choices.length && (
+          <View style={wrap}>
+            {choices.map((o) =>
+              chip(o, p[field] === o, () =>
+                answer(field, p[field] === o ? "" : o),
+              ),
+            )}
+          </View>
+        )}
+        {speaking && (
+          <View style={{ gap: 9 }}>
+            <T color={muted} size={13}>
+              {question} Audio goes to Groq for transcription. Check the answer
+              before continuing.
+            </T>
+            {(status === "Opening mic" || status === "Transcribing") && (
+              <NemoLoader
+                compact
+                label={
+                  status === "Transcribing"
+                    ? "Transcribing your answer…"
+                    : "Opening microphone…"
+                }
+              />
+            )}
+            <Btn
+              soft
+              icon={status ? <Square color={mint} /> : <Mic color={mint} />}
+              title={
+                status === "Transcribing"
+                  ? "Cancel"
+                  : status === "Recording"
+                    ? "Stop and transcribe"
+                    : status || "Speak now"
+              }
+              disabled={status === "Opening mic"}
+              on={() =>
+                status === "Transcribing" ? request.current?.abort() : record()
+              }
+            />
+          </View>
+        )}
+      </View>
+    );
+  }
   return (
-    <Page back={s.ready}>
+    <Page key={i} back={s.ready}>
       <View style={row}>
         <View style={{ flex: 1, gap: 10 }}>
           <Label>
-            {section} / {i + 1} of {steps.length}
+            {section.title} / {i + 1} of 4
           </Label>
-          <Bar ratio={(i + 1) / steps.length} />
+          <Bar ratio={(i + 1) / 4} />
         </View>
-        {status !== "Opening mic" && status !== "Transcribing" && (
-          <Nemo saving={review} />
-        )}
+        <Nemo saving={i === 3} />
       </View>
-      <T size={30} bold>
-        {q}
+      <T size={29} bold>
+        {section.intro}
       </T>
-      {review ? (
+      <T color={muted}>{section.hint}</T>
+      {i === 2 ? (
         <>
-          {steps.slice(0, -2).map(([, , field, title], index) => (
-            <Btn
-              soft
-              key={field}
-              title={
-                (field === "spending" ? "Spending" : title) +
-                "  ·  " +
-                (field === "spending"
-                  ? groups.reduce((a, c) => a + Number(p[c] || 0), 0)
-                  : p[field] || "Add")
-              }
-              on={() => go(index)}
-            />
-          ))}
-          <T color={muted}>
-            Recurring pay is a forecast. Only logged deposits count toward
-            received income.
-          </T>
-        </>
-      ) : k === "pdf" ? (
-        <>
-          <T color={muted}>
-            Optional. Review imported entries before they appear in your
-            activity. You can also add transactions later.
-          </T>
-          <Btn soft title="Choose a PDF" on={() => router.push("/statement")} />
-          <T>{s.entries.length} entries saved</T>
+          <View style={wrap}>
+            {spendingFields.map(([, , field]) =>
+              chip(field, expanded.includes(field), () => {
+                if (expanded.includes(field)) {
+                  if (p[field])
+                    return Alert.alert(
+                      "Remove " + field + " estimate?",
+                      "This clears the amount when you save.",
+                      [
+                        { text: "Keep" },
+                        {
+                          text: "Remove",
+                          onPress: () => {
+                            answer(field, "");
+                            expand((x) => x.filter((v) => v !== field));
+                            if (key === field) toggle(false);
+                          },
+                        },
+                      ],
+                    );
+                  expand((x) => x.filter((v) => v !== field));
+                  if (key === field) toggle(false);
+                } else expand((x) => [...x, field]);
+              }),
+            )}
+          </View>
+          {spendingFields.filter((f) => expanded.includes(f[2])).map(input)}
+          <Label>Savings and commitments</Label>
+          {steps.slice(9, 13).map(input)}
         </>
       ) : (
+        fields.map(input)
+      )}
+      {i === 3 && (
         <>
-          {spending && (
-            <T color={muted}>
-              Select a category before speaking. Estimates stay separate from
-              logged purchases.
-            </T>
-          )}
-          {(spending ? groups : [k]).map((f) => (
-            <Field
-              key={f}
-              label={spending ? f + " · ₹" : label}
-              value={p[f] || ""}
-              onFocus={() => focus(f)}
-              editable={!status}
-              keyboardType={numeric ? "decimal-pad" : "default"}
-              onChangeText={(v) => answer(f, v)}
-              maxLength={k === "source" ? 100 : 200}
-              placeholder={k === "name" ? "First name" : "Optional"}
-            />
-          ))}
-          <View style={wrap}>
-            {options.map((o) => (
-              <Btn
-                key={o}
-                soft={p[k] !== o}
-                title={o}
-                on={() => answer(k, o)}
-              />
-            ))}
-          </View>
+          <Label>Optional · Bank or loan statement</Label>
+          <T color={muted}>
+            Extract payments on this phone and review them before importing. You
+            can also do this later in Activity.
+          </T>
+          {!!s.entries.length && <T>{s.entries.length} entries saved</T>}
           <Btn
             soft
+            title="Choose a PDF"
             disabled={!!status}
-            title={voice ? "Switch to typing" : "Answer by voice"}
-            on={() => toggle(!voice)}
+            on={() =>
+              update({ profile: p, step: section.start }, () =>
+                router.push("/statement"),
+              )
+            }
           />
-          {voice && (
-            <>
-              <T size={13} color={muted}>
-                Audio goes to Groq. Use digits for amounts. Keep answers short
-                and check the text before continuing.
-              </T>
-              {(status === "Opening mic" || status === "Transcribing") && (
-                <NemoLoader
-                  compact
-                  label={
-                    status === "Transcribing"
-                      ? "Transcribing your answer…"
-                      : "Opening microphone…"
-                  }
-                />
-              )}
-              <Btn
-                soft
-                icon={status ? <Square color={mint} /> : <Mic color={mint} />}
-                title={
-                  status === "Transcribing"
-                    ? "Cancel"
-                    : status === "Recording"
-                      ? "Stop and transcribe"
-                      : status || "Speak · " + selected
-                }
-                disabled={status === "Opening mic"}
-                on={() =>
-                  status === "Transcribing"
-                    ? request.current?.abort()
-                    : record()
-                }
-              />
-            </>
-          )}
         </>
       )}
-      <View style={{ flex: 1 }} />
       <Btn
+        title={i === 3 ? "Save and open dashboard" : "Continue"}
         disabled={!!status}
-        title={
-          review
-            ? "Save and open dashboard"
-            : k === "pdf"
-              ? "Review my answers"
-              : "Continue"
-        }
-        on={() => (review ? finish() : go(i + 1))}
+        on={() => (i === 3 ? finish() : go(i + 1))}
       />
       <View style={wrap}>
         {i > 0 && (

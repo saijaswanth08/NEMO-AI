@@ -10,7 +10,7 @@ import { api } from "../src/api";
 import { render, screen, fireEvent, act } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { initial } from "../src/finance";
-import { ConnectionStatus } from "../src/ui";
+import { ConnectionStatus, money } from "../src/ui";
 import Setup from "../app/setup";
 import Plan from "../app/(tabs)/plan";
 import Ledger from "../app/(tabs)/ledger";
@@ -36,7 +36,10 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => ({}),
 }));
-jest.mock("expo-crypto", () => ({ randomUUID: () => "new-id" }));
+jest.mock("expo-crypto", () => {
+  let next = 0;
+  return { randomUUID: () => "new-id-" + ++next };
+});
 jest.mock("expo-haptics", () => ({ selectionAsync: async () => {} }));
 jest.mock("expo-speech", () => ({ stop: jest.fn(), speak: jest.fn() }));
 jest.mock("expo-audio", () => ({
@@ -54,7 +57,86 @@ jest.mock("react-native-reanimated", () =>
   jest.requireActual("react-native-reanimated/mock"),
 );
 const press = (label: string) => fireEvent.press(screen.getByText(label));
+// Reuse the actual PDF.js output from scripts/check-statements.ts.
+if (process.env.NEMO_PDF_TEST === "1") {
+  const cases: {
+    name: string;
+    text: string;
+    expected: number[];
+    isLoan: boolean;
+  }[] = JSON.parse(
+    require("node:fs").readFileSync(
+      ".expo/statement-tests/review.json",
+      "utf8",
+    ),
+  );
+  test.each(cases)(
+    "statement screen displays correct totals for $name",
+    async ({ name, text, expected, isLoan }) => {
+      mockPicker.mockReturnValueOnce({
+        canceled: false,
+        assets: [{ uri: "file:///" + name + ".pdf", name: name + ".pdf" }],
+      });
+      jest.mocked(api).mockResolvedValue({ categories: [] });
+      render(<Statement />);
+      await act(async () => press("Select PDF"));
+      press("Extract transactions");
+      await act(async () => mockDone(text));
+      expect(screen.queryByRole("progressbar")).toBeNull();
+      if (!expected.length) {
+        expect(screen.getByText(/No readable transactions/)).toBeTruthy();
+        expect(screen.queryByText("Confirm import")).toBeNull();
+        return;
+      }
+      const total = (sign: number) =>
+        money(
+          Math.round(
+            expected.reduce((sum, x) => sum + Math.max(0, sign * x), 0) * 100,
+          ) / 100,
+        );
+      expect(screen.getByText(total(-1) + " out")).toBeTruthy();
+      if (!isLoan) expect(screen.getByText(total(1) + " in")).toBeTruthy();
+      expect(mockUpdate).not.toHaveBeenCalled();
+    },
+  );
+}
 beforeEach(() => jest.clearAllMocks());
+test("four sections keep voice, save expenses and offer PDF only at the end", () => {
+  mockState.step = 0;
+  try {
+    render(<Setup />);
+    const advance = () => {
+      press("Continue");
+      act(() => mockUpdate.mock.calls.at(-1)![1]());
+    };
+    expect(screen.getByText(/About you \/ 1 of 4/)).toBeTruthy();
+    press("Employed");
+    advance();
+    expect(screen.getByText(/Income \/ 2 of 4/)).toBeTruthy();
+    press("Weekly");
+    fireEvent.press(screen.getByLabelText("Voice for ₹ per payment"));
+    expect(screen.getByText("Speak now")).toBeTruthy();
+    advance();
+    expect(screen.getByText(/Expenses \/ 3 of 4/)).toBeTruthy();
+    expect(screen.queryByText("Choose a PDF")).toBeNull();
+    press("Housing");
+    fireEvent.changeText(screen.getByLabelText("Housing · ₹ / month"), "12000");
+    advance();
+    expect(screen.getByText(/Goals \/ 4 of 4/)).toBeTruthy();
+    press("Build savings");
+    press("Choose a PDF");
+    expect(mockUpdate.mock.calls.at(-1)![0]).toMatchObject({
+      step: 13,
+      profile: { Housing: "12000", frequency: "Weekly", goal: "Build savings" },
+    });
+    act(() => mockUpdate.mock.calls.at(-1)![1]());
+    expect(router.push).toHaveBeenCalledWith("/statement");
+    press("Save and open dashboard");
+    expect(mockUpdate.mock.calls.at(-1)![0].entries[0].period).toBe("Weekly");
+  } finally {
+    mockState.step = 16;
+  }
+});
 test("finishing the first setup routes to Home after the state is saved", () => {
   const view = render(<Setup />);
   press("Save and open dashboard");
@@ -94,7 +176,7 @@ test("new chat opens with a separate id", () => {
   press("+ New conversation");
   expect(router.replace).toHaveBeenCalledWith({
     pathname: "/chat",
-    params: { id: "new-id" },
+    params: { id: expect.stringMatching(/^new-id-/) },
   });
 });
 test("settings opens profile editor", () => {
@@ -198,6 +280,27 @@ test("PDF reading has one cancellable Nemo loader", async () => {
   press("Cancel");
   expect(screen.queryByRole("progressbar")).toBeNull();
   expect(screen.getByText("Extract transactions")).toBeTruthy();
+});
+test("a missing transaction changes totals only after adding it to review", async () => {
+  mockPicker.mockReturnValueOnce({
+    canceled: false,
+    assets: [{ uri: "file:///missing.pdf", name: "missing.pdf" }],
+  });
+  render(<Statement />);
+  await act(async () => press("Select PDF"));
+  press("Extract transactions");
+  act(() =>
+    mockDone("01/12/2026 Uber 120.00 DR\n02/12/2026 Payment UNREADABLE"),
+  );
+  expect(screen.getByText(/dated rows could not be read/)).toBeTruthy();
+  press("Add missing payment");
+  fireEvent.changeText(screen.getByLabelText("Amount · ₹"), "50.25");
+  fireEvent.changeText(screen.getByLabelText("Description"), "Metro");
+  press("Add to review");
+  expect(screen.getByText("₹170.25 out")).toBeTruthy();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  press("Confirm import");
+  expect(mockUpdate.mock.calls[0][0].entries).toHaveLength(2);
 });
 test("chat cancels without a stale loader", async () => {
   jest

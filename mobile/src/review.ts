@@ -62,7 +62,7 @@ function hint(desc: string) {
 function iso(a: string, b: string, c: string) {
   const index = "jan feb mar apr may jun jul aug sep oct nov dec"
     .split(" ")
-    .indexOf(b.toLowerCase());
+    .indexOf(b.slice(0, 3).toLowerCase());
   const month = index < 0 ? b : String(index + 1);
   const date = (
     a.length === 4 ? [a, month, c] : [c.length === 2 ? "20" + c : c, month, a]
@@ -123,7 +123,7 @@ export function reviewStatement(
       review.outstanding = decimals(line)[0];
     if (loan && /^-?\s*total\s+-/i.test(line)) expected = decimals(line);
     const m = line.match(
-      /^(\d{1,4})[-/ ](\d{1,2}|[a-z]{3})[-/ ](\d{2,4})\s+(.+)$/i,
+      /^(?:\d+[.)]?\s+)?(\d{1,4})[-/. ](\d{1,2}|[a-z]{3,9})[-/. ](\d{2}|\d{4})\s+(.+)$/i,
     );
     if (!m) continue;
     const date = iso(m[1], m[2], m[3]);
@@ -131,7 +131,17 @@ export function reviewStatement(
       review.unread++;
       continue;
     }
-    const detail = m[4];
+    const detail = m[4]
+      .replace(/^\d{1,2}[:]\d{2}(?::\d{2})?\s+/, "")
+      .replace(/^(?:\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\s+/, "")
+      .replace(/\b(CR|DR)\.(?=\s|$)/gi, "$1")
+      .replace(/\b(?:INR|Rs\.?)\s*(?=\d)/gi, "");
+    if (
+      /^(?:(?:opening|closing|starting|ending) balance|balance (?:b\/f|c\/f|brought|carried)|carry forward)\b/i.test(
+        detail,
+      )
+    )
+      continue;
     if (loan) {
       // Lender ledger: debit, credit, bounce due/paid, penalty due/paid, days, balance.
       const cols = decimals(detail);

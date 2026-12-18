@@ -23,7 +23,7 @@ import {
 import { EntryForm, valid } from "../src/EntryForm";
 import { useNemo, problem } from "../src/store";
 import { api } from "../src/api";
-import { sum, type Entry } from "../src/finance";
+import { day, sum, type Entry } from "../src/finance";
 import { LocalReader } from "../src/LocalReader";
 import {
   applySuggestions,
@@ -156,6 +156,7 @@ export default function Statement() {
     }
   }
   const rows = review?.rows ?? [];
+  const adding = !!edit && !rows.some((r) => r.entry.id === edit.id);
   const duplicate = (x: Entry) =>
     s.entries.some(
       (y) =>
@@ -188,7 +189,9 @@ export default function Statement() {
       <Label>Activity / Import</Label>
       <T size={30} bold>
         {edit
-          ? "Check details"
+          ? adding
+            ? "Missing payment"
+            : "Check details"
           : review || status
             ? "Statement review"
             : "Bank statement"}
@@ -196,19 +199,37 @@ export default function Statement() {
       {edit ? (
         <Card>
           <EntryForm statement x={edit} set={select} />
-          <T color={muted}>
-            For expenses, Nemo remembers this choice from saved activity. Remove
-            the entry to forget it.
-          </T>
+          {adding ? (
+            <T color={muted}>
+              Use the date and amount shown on your statement. Only add settled
+              payments.
+            </T>
+          ) : (
+            <T color={muted}>
+              For expenses, Nemo remembers this choice from saved activity.
+              Remove the entry to forget it.
+            </T>
+          )}
           <Btn
-            title="Apply correction"
+            title={adding ? "Add to review" : "Apply correction"}
             disabled={!valid(edit) || edit.period !== "Once"}
             on={() => {
-              change((list) =>
-                list.map((r) =>
-                  r.entry.id === edit.id ? confirmRow(r, edit) : r,
-                ),
-              );
+              if (adding) {
+                change((list) => [
+                  {
+                    entry: edit,
+                    status: "Confirmed",
+                    reason: "Added manually",
+                  },
+                  ...list,
+                ]);
+                filter(false);
+              } else
+                change((list) =>
+                  list.map((r) =>
+                    r.entry.id === edit.id ? confirmRow(r, edit) : r,
+                  ),
+                );
               select(undefined);
             }}
           />
@@ -300,7 +321,8 @@ export default function Statement() {
                 )}
                 {!!review.unread && (
                   <T color={gold}>
-                    {review.unread} dated rows could not be read. Check the PDF.
+                    {review.unread} dated rows could not be read. Compare the
+                    PDF and add any missing payments before importing.
                   </T>
                 )}
                 {ai === null ? (
@@ -312,6 +334,22 @@ export default function Statement() {
                   <T color={muted}>{ai}</T>
                 ) : null}
                 <Btn soft title="Compare with PDF" on={preview} />
+                <Btn
+                  soft
+                  title="Add missing payment"
+                  disabled={rows.length >= 500}
+                  on={() =>
+                    select({
+                      id: randomUUID(),
+                      date: day(),
+                      amount: 0,
+                      description: "",
+                      category: review.loan ? "Debt repayment" : "Other",
+                      kind: "expense",
+                      period: "Once",
+                    })
+                  }
+                />
                 {needs.length > 0 ? (
                   <Btn
                     title={
