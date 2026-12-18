@@ -164,7 +164,7 @@ function useSession() {
         await api(
           remove ? "/me" : "/logout",
           token,
-          undefined,
+          remove ? undefined : {},
           remove ? "DELETE" : "POST",
         );
         await clear();

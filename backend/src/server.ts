@@ -22,11 +22,14 @@ export const db = await openDatabase();
 const app = express();
 if (process.env.RENDER === "true") app.set("trust proxy", 1);
 app.disable("x-powered-by");
-app.use(
-  helmet(),
-  rateLimit({ windowMs: 60000, limit: 150 }),
+app.use(helmet(), rateLimit({ windowMs: 60000, limit: 150 }));
+// Logout only needs the authenticated session. Expo Android sends a NUL
+// byte for empty POSTs in older APKs, so only parse JSON on routes using it.
+app.post(
+  ["/signup", "/login", "/google", "/google/link", "/categories", "/chat"],
   express.json({ limit: "2mb" }),
 );
+app.put("/me", express.json({ limit: "2mb" }));
 app.use(publicPages);
 // Only the two fictional fixtures are public downloads. Never serve user uploads.
 for (const file of ["Nemo-bank.pdf", "Nemo-loan.pdf"]) {

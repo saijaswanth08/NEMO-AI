@@ -179,6 +179,13 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
   await request("/google", 403, "", data);
   verifier.mock.restore();
   delete process.env.GOOGLE_WEB_CLIENT_ID;
+  // Expo Android represents a bodyless POST as a single NUL byte.
+  const androidBody = Buffer.from([0]);
+  await request("/logout", 200, linked.token, androidBody);
+  await request("/me", 401, linked.token);
+  await request("/logout", 401, "", androidBody);
+  await request("/me", 200, token);
+  await request("/login", 400, "", androidBody);
   await request("/logout", 200, token, undefined, "POST");
   await request("/me", 401, token);
   const fresh = await request("/login", 200, "", credentials);
