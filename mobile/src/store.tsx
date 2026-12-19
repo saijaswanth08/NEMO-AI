@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Alert, View, AppState } from "react-native";
 import * as Secure from "expo-secure-store";
+import { imports, type Snapshot } from "./imports";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { api, ApiError, warmServer } from "./api";
@@ -24,6 +25,19 @@ export function useNemo() {
   return useContext(Context)!;
 }
 function useSession() {
+  const [loanInfo, setLoanInfo] = useState<Snapshot>();
+  function rememberLoan(info: Snapshot) {
+    setLoanInfo(info);
+    void Secure.setItemAsync(
+      "latestLoan",
+      JSON.stringify({ email: w.email, info }),
+    ).catch(() =>
+      Alert.alert(
+        "Loan details",
+        "Payments saved. Extra loan details are available for this session only.",
+      ),
+    );
+  }
   // Public OAuth audience, available before the free server wakes up.
   const [googleClient, configureGoogle] = useState(
     process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "",
@@ -58,6 +72,17 @@ function useSession() {
   async function load(t: string, created?: Workspace) {
     const next = created ?? (await api<Workspace>("/me", t));
     await Secure.setItemAsync("session", t);
+    setLoanInfo(undefined);
+    if (imports(next.state.entries).cards.some((c) => c.loan)) {
+      try {
+        const cached = JSON.parse(
+          (await Secure.getItemAsync("latestLoan")) ?? "null",
+        );
+        if (cached?.email === next.email) setLoanInfo(cached.info);
+      } catch {
+        /* Payments remain available without device metadata. */
+      }
+    }
     set(next);
     key(t);
     if (Object.values(next.state.prefs).some(Boolean))
@@ -96,6 +121,8 @@ function useSession() {
     return () => listener.remove();
   }, []);
   async function clear() {
+    setLoanInfo(undefined);
+    await Secure.deleteItemAsync("latestLoan").catch(() => {});
     await Secure.deleteItemAsync("session");
     await sync({}).catch(() => {});
     key("");
@@ -123,6 +150,8 @@ function useSession() {
   }
   return {
     s: w.state,
+    loanInfo,
+    rememberLoan,
     email: w.email,
     token,
     busy,

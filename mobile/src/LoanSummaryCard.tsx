@@ -80,7 +80,8 @@ export function LoanSummaryCard({ data: s }: { data: LoanSummary }) {
           {line("Penalties paid", receipts.length ? sum(5) : undefined)}
           <T color={muted} size={13}>
             The first instalment may include fees. Only the entries selected
-            below will be saved. This summary and ledger stay in this review.
+            below will be saved. Basic loan details stay on this device until
+            sign-out. The full ledger stays in this review.
           </T>
           <Btn
             soft

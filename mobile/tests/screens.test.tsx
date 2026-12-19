@@ -7,13 +7,24 @@ jest.mock("../src/LocalReader", () => ({
   },
 }));
 import { api } from "../src/api";
-import { render, screen, fireEvent, act } from "@testing-library/react-native";
+import {
+  render,
+  screen,
+  fireEvent,
+  act,
+  within,
+} from "@testing-library/react-native";
 import { router } from "expo-router";
 import { initial } from "../src/finance";
 import { ConnectionStatus, money } from "../src/ui";
 import Setup from "../app/setup";
 import Plan from "../app/(tabs)/plan";
 import Ledger from "../app/(tabs)/ledger";
+import Home from "../app/(tabs)/home";
+import { Alert, View } from "react-native";
+import { day } from "../src/finance";
+import type { Snapshot } from "../src/imports";
+let mockLoan: Snapshot | undefined;
 import Chat from "../app/(tabs)/chat";
 import Settings from "../app/(tabs)/settings";
 import History from "../app/history";
@@ -28,12 +39,16 @@ const mockState = {
 jest.mock("../src/store", () => ({
   useNemo: () => ({
     s: mockState,
+    loanInfo: mockLoan,
+    rememberLoan: (x: Snapshot) => {
+      mockLoan = x;
+    },
     update: mockUpdate,
     email: "test@example.org",
   }),
 }));
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), replace: jest.fn() },
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
   useLocalSearchParams: () => ({}),
 }));
 jest.mock("expo-crypto", () => {
@@ -257,6 +272,85 @@ async function reviewPdf(text: string) {
   press("Extract transactions");
   await act(async () => mockDone(text));
 }
+test.each(["bank", "loan"])(
+  "historical %s import replaces stale filters after save and preserves monthly totals",
+  async (kind) => {
+    const saved = mockState.entries;
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    try {
+      const loan = kind === "loan";
+      mockState.entries = [
+        {
+          id: "now",
+          period: "Once",
+          date: day(),
+          kind: "income",
+          description: "Current",
+          amount: 500,
+          category: "Deposit",
+        },
+      ];
+      mockPicker.mockReturnValueOnce({
+        canceled: false,
+        assets: [{ uri: "file:///test.pdf", name: "test.pdf" }],
+      });
+      const tree = () => (
+        <>
+          <View testID="home">
+            <Home />
+          </View>
+          <View testID="ledger">
+            <Ledger />
+          </View>
+          <Statement />
+        </>
+      );
+      const tabs = render(tree());
+      fireEvent.press(screen.getAllByText("Monthly")[1]);
+      await act(async () => press("Select PDF"));
+      press("Extract transactions");
+      await act(async () =>
+        mockDone(
+          loan
+            ? "Loan statement\nPrincipal\nLoan Amount 250.00\nLoan Status Closed\nOutstanding balance 0.00\n01-Nov-2020 Amount Received 0.00 120.00 0.00 0.00 0.00 0.00 0 0.00\n- Total - 0.00 120.00 0.00 0.00 0.00 0.00"
+            : "01/11/2020 Uber 120 DR",
+        ),
+      );
+      press("Confirm import");
+      expect(alert).not.toHaveBeenCalled();
+      const [patch, done] = mockUpdate.mock.calls[0];
+      mockState.entries = patch.entries;
+      act(() => done());
+      expect(alert).toHaveBeenCalledWith(
+        "Import successful",
+        expect.stringContaining("1 transaction saved · ₹0 in · ₹120 out"),
+      );
+      tabs.rerender(tree());
+      const dashboard = within(screen.getByTestId("home")),
+        ledger = within(screen.getByTestId("ledger"));
+      expect(dashboard.getByText("₹380")).toBeTruthy();
+      expect(
+        dashboard.getByText(
+          loan ? "Latest loan statement" : "Latest bank statement",
+        ),
+      ).toBeTruthy();
+      if (loan) expect(dashboard.getByText("Outstanding · ₹0")).toBeTruthy();
+      expect(ledger.getByText(loan ? "Loan payment" : "Uber")).toBeTruthy();
+      expect(ledger.getByText(/Latest import first/)).toBeTruthy();
+      fireEvent.press(dashboard.getByText("Monthly"));
+      expect(dashboard.queryByText("₹380")).toBeNull();
+      expect(dashboard.getByText("Recorded net · this month")).toBeTruthy();
+      fireEvent.press(ledger.getByText("Monthly"));
+      expect(ledger.queryByText(loan ? "Loan payment" : "Uber")).toBeNull();
+      fireEvent.press(ledger.getByText("All time"));
+      expect(ledger.getByText(loan ? "Loan payment" : "Uber")).toBeTruthy();
+    } finally {
+      alert.mockRestore();
+      mockState.entries = saved;
+      mockLoan = undefined;
+    }
+  },
+);
 test("bank summary imports known transactions in one tap", async () => {
   await reviewPdf("01/12/2026 Uber 120 DR\n02/12/2026 Salary 500 CR");
   expect(screen.queryByText("Correct")).toBeNull();

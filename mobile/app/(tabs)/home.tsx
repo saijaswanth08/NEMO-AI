@@ -1,4 +1,6 @@
 import { View } from "react-native";
+import { useState } from "react";
+import { imports } from "../../src/imports";
 import { router } from "expo-router";
 import { useNemo } from "../../src/store";
 import { groups, report } from "../../src/finance";
@@ -19,10 +21,16 @@ import {
 } from "../../src/ui";
 import { Activity } from "../../src/Activity";
 export default function Home() {
-  const { s } = useNemo(),
-    r = report(s),
+  const { s } = useNemo();
+  const info = imports(s.entries);
+  return <Dashboard key={info.latest ?? "initial"} info={info} />;
+}
+function Dashboard({ info }: { info: ReturnType<typeof imports> }) {
+  const [all, showAll] = useState(info.all);
+  const { s, loanInfo } = useNemo(),
+    r = report(s, all ? "" : undefined),
     top = r.breakdown[0],
-    left = r.budgetLeft;
+    left = all ? null : r.budgetLeft;
   const today = new Date(),
     days =
       new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() -
@@ -38,10 +46,12 @@ export default function Home() {
       <View style={row}>
         <View style={{ flex: 1, gap: 5 }}>
           <Label>
-            {today.toLocaleDateString("en-IN", {
-              month: "long",
-              year: "numeric",
-            })}
+            {all
+              ? "All dates"
+              : today.toLocaleDateString("en-IN", {
+                  month: "long",
+                  year: "numeric",
+                })}
           </Label>
           <T size={28} bold>
             Hi, {s.profile.name}
@@ -49,8 +59,14 @@ export default function Home() {
         </View>
         <Nemo saving={s.goals.some((g) => g.saved >= g.target)} />
       </View>
+      <View style={wrap}>
+        <Btn title="Monthly" soft={all} on={() => showAll(false)} />
+        <Btn title="All time" soft={!all} on={() => showAll(true)} />
+      </View>
       <Card glow>
-        <Label>Recorded net · this month</Label>
+        <Label>
+          {all ? "Recorded net · all time" : "Recorded net · this month"}
+        </Label>
         <T size={38} bold>
           {money(r.recordedNet)}
         </T>
@@ -81,13 +97,64 @@ export default function Home() {
             </T>
           </>
         ) : (
-          <Btn
-            soft
-            title="Set a monthly budget"
-            on={() => router.push("/plan")}
-          />
+          !all && (
+            <Btn
+              soft
+              title="Set a monthly budget"
+              on={() => router.push("/plan")}
+            />
+          )
         )}
       </Card>
+      {all &&
+        info.cards.map((c) => {
+          const loan = loanInfo?.batch === c.batch ? loanInfo : undefined;
+          return (
+            <Card key={c.batch}>
+              <Label>
+                {c.batch === "legacy"
+                  ? "Earlier loan payments and fees"
+                  : c.loan
+                    ? "Latest loan statement"
+                    : "Latest bank statement"}
+              </Label>
+              <T bold size={18}>
+                {c.count} {c.count === 1 ? "transaction" : "transactions"} ·{" "}
+                {money(c.spent)} out
+              </T>
+              {(!c.loan || !!c.received) && <T>{money(c.received)} in</T>}
+              <T color={muted}>
+                {c.start}
+                {c.end !== c.start ? " – " + c.end : ""}
+              </T>
+              {loan && (
+                <>
+                  {!!loan.status && (
+                    <T color={mint}>
+                      {loan.status}
+                      {loan.closed ? " · " + loan.closed : ""}
+                    </T>
+                  )}
+                  {loan.original !== undefined && (
+                    <T>Original loan · {money(loan.original)}</T>
+                  )}
+                  {loan.reported !== undefined && (
+                    <T>Repaid per statement · {money(loan.reported)}</T>
+                  )}
+                  {loan.emi !== undefined && (
+                    <T>Regular EMI · {money(loan.emi)}</T>
+                  )}
+                  {loan.outstanding !== undefined && (
+                    <T>Outstanding · {money(loan.outstanding)}</T>
+                  )}
+                </>
+              )}
+              <T size={13} color={muted}>
+                Saved transactions are already included in the totals above.
+              </T>
+            </Card>
+          );
+        })}
       <View style={wrap}>
         <Btn title="+ Add entry" on={() => router.push("/entry")} />
         <Btn soft title="Ask Nemo  ↗" on={() => router.push("/chat")} />
@@ -102,17 +169,21 @@ export default function Home() {
               " days"
             : top.total
               ? top.category + " leads your spending"
-              : "Start with your last purchase"}
+              : recent.length
+                ? "Income recorded"
+                : "Start with your last purchase"}
         </T>
         <T color={muted}>
           {left !== null && left > 0
             ? "That splits your remaining monthly budget evenly, before any upcoming bills."
             : top.total
               ? money(top.total) +
-                " recorded this month. Review this category first."
-              : "Log an expense or import a statement to see your spending patterns."}
+                (all ? " recorded across all dates." : " recorded this month.")
+              : recent.length
+                ? "No expenses in this period."
+                : "Log an expense or import a statement to see your spending patterns."}
         </T>
-        {!top.total && (
+        {!recent.length && (
           <Btn
             soft
             title="Review a statement"
@@ -131,14 +202,16 @@ export default function Home() {
             </View>
           ))}
       </Card>
-      <Card>
-        <Label>Monthly estimates</Label>
-        <T>Expected income {money(r.expected)}</T>
-        <T>Usual spending {money(estimate)}</T>
-        <T color={muted} size={13}>
-          From your profile and recurring pay. Excluded from recorded net.
-        </T>
-      </Card>
+      {!all && (
+        <Card>
+          <Label>Monthly estimates</Label>
+          <T>Expected income {money(r.expected)}</T>
+          <T>Usual spending {money(estimate)}</T>
+          <T color={muted} size={13}>
+            From your profile and recurring pay. Excluded from recorded net.
+          </T>
+        </Card>
+      )}
       {recent.length > 0 && (
         <>
           <Label>Latest activity</Label>

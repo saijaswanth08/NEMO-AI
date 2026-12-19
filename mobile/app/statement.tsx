@@ -1,6 +1,7 @@
 import { NemoLoader } from "../src/NemoLoader";
 import { LoanSummaryCard } from "../src/LoanSummaryCard";
 import { uniquePayments } from "../src/loan";
+import { snapshot, totals } from "../src/imports";
 import { useState, useRef, useEffect } from "react";
 import { View, Alert, Platform } from "react-native";
 import { router } from "expo-router";
@@ -36,7 +37,7 @@ import {
 } from "../src/review";
 
 export default function Statement() {
-  const { s, token, update } = useNemo();
+  const { s, token, update, rememberLoan } = useNemo();
   const [file, choose] = useState<Picker.DocumentPickerAsset>(),
     [review, set] = useState<Review>(),
     [edit, select] = useState<Entry>(),
@@ -191,8 +192,30 @@ export default function Statement() {
       );
       return;
     }
-    const save = () =>
-      update({ entries: [...entries, ...s.entries] }, () => router.back());
+    const save = () => {
+      const batch =
+        (review?.loan ? "loan" : "bank") +
+        "." +
+        Date.now() +
+        "." +
+        randomUUID();
+      const tagged = entries.map((e) => ({ ...e, id: batch + "." + e.id }));
+      const t = totals(tagged);
+      update({ entries: [...tagged, ...s.entries] }, () => {
+        if (review?.summary) rememberLoan(snapshot(batch, review.summary));
+        router.back();
+        Alert.alert(
+          "Import successful",
+          t.count +
+            (t.count === 1 ? " transaction" : " transactions") +
+            " saved · " +
+            money(t.received) +
+            " in · " +
+            money(t.spent) +
+            " out. Home and Activity now show all dates.",
+        );
+      });
+    };
     if (rows.some((r) => r.status !== "Confirmed" && duplicate(r.entry)))
       Alert.alert(
         "Possible duplicates",
