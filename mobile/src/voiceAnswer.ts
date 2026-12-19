@@ -4,6 +4,7 @@ export function voiceAnswer(
   text: string,
   options: string[] = [],
   numeric = false,
+  filtered = false,
 ) {
   const clean = text
     .trim()
@@ -11,6 +12,9 @@ export function voiceAnswer(
     .replace(/\s+/g, " ")
     .trim();
   if (numeric) return spokenAmount(clean);
+  // Preserve specific goals and detailed answers even when they include a chip label.
+  if (filtered && field !== "frequency" && field !== "age" && field !== "name")
+    return clean;
   if (field === "name") {
     const name = clean
       .replace(

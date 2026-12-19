@@ -31,6 +31,12 @@ test("rate limiting preserves retry information", async () => {
 test.each([
   ["/voice", "audio/x-m4a", "audio/mp4", "0000ftypM4A "],
   ["/voice?field=name", "audio/x-m4a", "audio/mp4", "0000ftypM4A "],
+  [
+    "/voice?field=Financial%20charges",
+    "audio/x-m4a",
+    "audio/mp4",
+    "0000ftypM4A ",
+  ],
   ["/statement", "application/octet-stream", "application/pdf", "%PDF-1.4"],
 ])(
   "sends %s as raw bytes without Android overriding its type",

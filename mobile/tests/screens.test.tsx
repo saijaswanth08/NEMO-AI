@@ -36,6 +36,8 @@ const mockState = {
   step: 16,
 };
 jest.mock("../src/store", () => ({
+  problem: (error: Error) =>
+    require("react-native").Alert.alert("Nemo", error.message),
   useNemo: () => ({
     s: mockState,
     update: mockUpdate,
@@ -130,6 +132,81 @@ if (process.env.NEMO_PDF_TEST === "1") {
   );
 }
 beforeEach(() => jest.clearAllMocks());
+test.each([
+  [0, "Age or range", "age", "21"],
+  [0, "Employment status", "employment", "Student"],
+  [0, "Occupation", "occupation", "Data analyst"],
+  [4, "Income source", "source", "Freelance"],
+  [4, "Pay frequency", "frequency", "Fortnightly"],
+  [4, "₹ per payment", "pay", "45000"],
+  [4, "Sources and amounts per month", "extra", "Tutoring 5000 monthly"],
+  [8, "₹ current savings", "savings", "25000"],
+  [8, "₹ total debt", "debt", "90000"],
+  [8, "₹ monthly repayment", "repayment", "3200"],
+  [8, "Details and amounts", "commitments", "Insurance 1200 monthly"],
+  [13, "Financial goal", "goal", "Build savings for a house"],
+  [13, "Biggest challenge", "challenge", "Irregular income"],
+  ...[
+    "Housing",
+    "Groceries",
+    "Transport",
+    "Bills",
+    "Shopping",
+    "Entertainment",
+    "Subscriptions",
+    "Healthcare",
+    "Dining",
+    "Financial charges",
+    "Other",
+  ].map((g) => [8, g + " · ₹ / month", g, "1200"]),
+] as [number, string, string, string][])(
+  "voice on page %i for %s targets just %s",
+  async (step, label, key, value) => {
+    const old = mockState.step;
+    try {
+      mockState.step = step;
+      jest.mocked(api).mockResolvedValueOnce({ text: value, filtered: true });
+      render(<Setup />);
+      if (label.includes("/ month")) press(key);
+      await act(async () =>
+        fireEvent.press(screen.getByLabelText("Voice for " + label)),
+      );
+      await act(async () => press("Done"));
+      expect(api).toHaveBeenCalledWith(
+        "/voice?field=" + encodeURIComponent(key),
+        undefined,
+        expect.anything(),
+        "POST",
+        expect.anything(),
+      );
+      expect(screen.getByLabelText(label).props.value).toBe(value);
+    } finally {
+      mockState.step = old;
+    }
+  },
+);
+test("an unfiltered response never overwrites typed occupation", async () => {
+  const old = mockState.step;
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  try {
+    mockState.step = 0;
+    render(<Setup />);
+    fireEvent.changeText(screen.getByLabelText("Occupation"), "Teacher");
+    jest.mocked(api).mockResolvedValueOnce({ text: "I live in Delhi" });
+    await act(async () =>
+      fireEvent.press(screen.getByLabelText("Voice for Occupation")),
+    );
+    await act(async () => press("Done"));
+    expect(screen.getByLabelText("Occupation").props.value).toBe("Teacher");
+    expect(alert).toHaveBeenCalledWith(
+      "Nemo",
+      expect.stringContaining("try a shorter answer"),
+    );
+  } finally {
+    mockState.step = old;
+    alert.mockRestore();
+  }
+});
 test("ambiguous Sy waits for spelling choice before updating the name", async () => {
   const old = mockState.step;
   const dialog = jest.spyOn(Alert, "alert").mockImplementation(() => {});

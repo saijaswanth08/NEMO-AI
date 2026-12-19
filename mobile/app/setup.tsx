@@ -245,13 +245,11 @@ export default function Setup() {
             throw new Error(
               "I didn’t hear anything. Tap the mic to try again.",
             );
-          const { text } = await api<{ text: string }>(
-            "/voice?field=" +
-              (numeric
-                ? "amount"
-                : selected === "name" || selected === "age"
-                  ? selected
-                  : "text"),
+          const { text, filtered } = await api<{
+            text: string;
+            filtered?: boolean;
+          }>(
+            "/voice?field=" + encodeURIComponent(selected),
             token,
             file,
             "POST",
@@ -261,7 +259,10 @@ export default function Setup() {
             mode("");
             return;
           }
-          const value = voiceAnswer(selected, text, options, numeric);
+          const value =
+            selected === "name" || filtered === true
+              ? voiceAnswer(selected, text, options, numeric, filtered)
+              : undefined;
           if (!value)
             throw new Error(
               numeric
