@@ -4,6 +4,24 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { initial, report, validDate } from "../mobile/src/finance.ts";
 import { extract } from "./src/statement.ts";
+import { checkedName } from "./src/ai.ts";
+test("voice names must occur in the original answer and exclude sentence text", () => {
+  assert.equal(
+    checkedName(
+      "Well, everyone at college calls me Chinni, actually.",
+      "Chinni",
+    ),
+    "Chinni",
+  );
+  assert.equal(
+    checkedName("My friends call me Sai Kumar after class", "Sai Kumar"),
+    "Sai Kumar",
+  );
+  assert.equal(checkedName("My name was Chinni", "My name was Chinni"), "");
+  assert.equal(checkedName("Call me Saeed", "Sai"), "");
+  assert.equal(checkedName("Sai Kumar", "Kum"), "");
+  assert.equal(checkedName("Just call me O’Connor.", "O'Connor"), "O'Connor");
+});
 process.env.NODE_ENV = "test";
 process.env.DB_PATH = ":memory:";
 process.env.GROQ_API_KEY = "";
