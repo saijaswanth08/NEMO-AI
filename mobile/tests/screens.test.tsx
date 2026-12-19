@@ -242,7 +242,67 @@ test("review works before AI returns and a manual correction survives", async ()
   });
   await act(async () => finish({ categories: ["Dining"] }));
   expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(screen.queryByText("Correct")).toBeNull();
+  press("View transactions · 1");
+  fireEvent.press(screen.getByText(/2026-12-01 · UPI/));
   expect(screen.getByText(/expense · Shopping/)).toBeTruthy();
+});
+async function reviewPdf(text: string) {
+  mockPicker.mockReturnValueOnce({
+    canceled: false,
+    assets: [{ uri: "file:///review.pdf", name: "review.pdf" }],
+  });
+  render(<Statement />);
+  await act(async () => press("Select PDF"));
+  press("Extract transactions");
+  await act(async () => mockDone(text));
+}
+test("bank summary imports known transactions in one tap", async () => {
+  await reviewPdf("01/12/2026 Uber 120 DR\n02/12/2026 Salary 500 CR");
+  expect(screen.queryByText("Correct")).toBeNull();
+  expect(screen.queryByText(/Uber/)).toBeNull();
+  press("Confirm import");
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+  expect(mockUpdate.mock.calls[0][0].entries).toHaveLength(2);
+});
+test("only one uncertain row at a time and optional transaction controls", async () => {
+  await reviewPdf(
+    "01/12/2026 Uber 120 DR\n02/12/2026 Alex 20 DR\n03/12/2026 Sam 30 DR",
+  );
+  expect(screen.queryByText(/Uber|Sam/)).toBeNull();
+  expect(screen.getByText(/Alex/)).toBeTruthy();
+  press("Accept");
+  expect(screen.getByText(/Sam/)).toBeTruthy();
+  press("Exclude");
+  expect(screen.getByText("₹140 out")).toBeTruthy();
+  press("View transactions · 2");
+  expect(screen.queryByText("Correct")).toBeNull();
+  fireEvent.press(screen.getByText(/Uber/));
+  press("Exclude");
+  press("Hide transactions");
+  expect(screen.getByText("₹20 out")).toBeTruthy();
+  press("Confirm import");
+  expect(mockUpdate.mock.calls[0][0].entries).toHaveLength(1);
+});
+test("unverified loan asks about a receipt before saving and skips it on reimport", async () => {
+  const text =
+    "Loan statement\nPrincipal\n01-Nov-2026 Amount Received 0.00 120.00 0.00 0.00 0.00 0.00 0 0.00";
+  await reviewPdf(text);
+  expect(screen.queryByText("Confirm import")).toBeNull();
+  press("Accept");
+  expect(screen.queryByText("Correct")).toBeNull();
+  press("Confirm import");
+  const saved = mockState.entries;
+  try {
+    mockState.entries = mockUpdate.mock.calls[0][0].entries;
+    await reviewPdf(text);
+    expect(screen.queryByText("Confirm import")).toBeNull();
+    expect(
+      screen.getByText(/possible duplicate entries left out/),
+    ).toBeTruthy();
+  } finally {
+    mockState.entries = saved;
+  }
 });
 test("loan review stays local and imports only payments", async () => {
   mockPicker.mockReturnValueOnce({
@@ -259,6 +319,9 @@ test("loan review stays local and imports only payments", async () => {
   );
   expect(api).not.toHaveBeenCalled();
   expect(screen.getByText(/Source columns match/)).toBeTruthy();
+  expect(screen.queryByText("Correct")).toBeNull();
+  expect(screen.queryByText("Principal received")).toBeNull();
+  press("View loan details");
   expect(screen.getByText("Principal received")).toBeTruthy();
   press("Statement history · 1 rows");
   expect(screen.getByText("Amount Received for Cleared")).toBeTruthy();

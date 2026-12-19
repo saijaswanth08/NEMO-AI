@@ -22,6 +22,7 @@ export type Row = {
 export type Review = {
   loan: boolean;
   summary?: LoanSummary;
+  skipped?: number;
   rows: Row[];
   unread: number;
   outstanding?: number;
@@ -280,6 +281,41 @@ export function reviewStatement(
         r.hint = undefined;
       }
     }
+  if (!summary) {
+    // Consume saved matches once. Two identical purchases can be legitimate.
+    const fingerprint = (e: Entry) =>
+      JSON.stringify([
+        e.date,
+        e.kind,
+        Math.round(e.amount * 100),
+        e.description.trim().toLowerCase(),
+      ]);
+    const saved = new Map<string, number>();
+    for (const e of state.entries)
+      if (e.period === "Once") {
+        const k = fingerprint(e);
+        saved.set(k, (saved.get(k) ?? 0) + 1);
+      }
+    const seen = new Set<string>();
+    const count = review.rows.length;
+    review.rows = review.rows.filter((r) => {
+      const k = fingerprint(r.entry);
+      const matches = saved.get(k) ?? 0;
+      const repeated = seen.has(k);
+      seen.add(k);
+      if (matches) {
+        saved.set(k, matches - 1);
+        return false;
+      }
+      if (repeated) {
+        r.status = "Check";
+        r.reason = "Possible repeat payment";
+        r.hint = undefined;
+      }
+      return true;
+    });
+    review.skipped = count - review.rows.length;
+  }
   if (review.rows.length > 500)
     throw Error("Choose a shorter statement with at most 500 payments.");
   return review;

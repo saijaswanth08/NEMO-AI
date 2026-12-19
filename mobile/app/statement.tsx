@@ -42,7 +42,8 @@ export default function Statement() {
     [edit, select] = useState<Entry>(),
     [status, show] = useState(""),
     [ai, note] = useState<string | null>(""),
-    [only, filter] = useState(false),
+    [history, toggleHistory] = useState(false),
+    [opened, expand] = useState<string>(),
     [limit, more] = useState(8),
     [error, fail] = useState("");
   const ctrl = useRef<AbortController | null>(null);
@@ -78,7 +79,8 @@ export default function Statement() {
       show("");
       note("");
       fail("");
-      filter(false);
+      toggleHistory(false);
+      expand(undefined);
       more(8);
     } catch (e) {
       problem(e);
@@ -108,7 +110,7 @@ export default function Statement() {
   function read(text: string) {
     try {
       const result = reviewStatement(text, s, randomUUID);
-      if (!result.rows.length && !result.summary)
+      if (!result.rows.length && !result.summary && !result.skipped)
         return stop(
           result.loan
             ? "No supported paid loan entries found. Scheduled amounts are excluded."
@@ -169,7 +171,10 @@ export default function Statement() {
     );
   const pending = (r: Row) => r.status === "Check" || r.status === "Suggested";
   const needs = rows.filter(pending);
-  const visible = only && needs.length ? needs : rows;
+  const visible = history ? rows : needs.slice(0, 1);
+  const charges = rows.filter(
+    (r) => r.entry.category === "Financial charges",
+  ).length;
   const entries = rows.map((r) => r.entry);
   function change(fn: (rows: Row[]) => Row[]) {
     set((prev) => prev && { ...prev, rows: fn(prev.rows) });
@@ -188,7 +193,7 @@ export default function Statement() {
     }
     const save = () =>
       update({ entries: [...entries, ...s.entries] }, () => router.back());
-    if (entries.some(duplicate))
+    if (rows.some((r) => r.status !== "Confirmed" && duplicate(r.entry)))
       Alert.alert(
         "Possible duplicates",
         "Check these payments against your existing activity.",
@@ -235,7 +240,8 @@ export default function Statement() {
                   },
                   ...list,
                 ]);
-                filter(false);
+                toggleHistory(false);
+                expand(undefined);
               } else
                 change((list) =>
                   list.map((r) =>
@@ -304,34 +310,61 @@ export default function Statement() {
                     {money(sum(entries.filter((e) => e.kind === "income")))} in
                   </T>
                 )}
-                <T>
-                  {rows.filter((r) => r.status === "Automatic").length}{" "}
-                  automatic ·{" "}
-                  {rows.filter((r) => r.status === "Suggested").length}{" "}
-                  suggested · {rows.filter((r) => r.status === "Check").length}{" "}
-                  uncertain ·{" "}
-                  {rows.filter((r) => r.status === "Confirmed").length}{" "}
-                  confirmed
+
+                <T color={muted}>
+                  {review.loan
+                    ? rows.length -
+                      charges +
+                      " payments · " +
+                      charges +
+                      " charges"
+                    : entries.filter((e) => e.kind === "expense").length +
+                      " debits · " +
+                      entries.filter((e) => e.kind === "income").length +
+                      " credits"}
                 </T>
+                {!!review.skipped && (
+                  <T color={gold}>
+                    {review.skipped} matching entries already saved and left
+                    out.
+                  </T>
+                )}
                 {review.loan && (
-                  <>
-                    <T color={review.reconciled ? mint : gold}>
-                      {review.reconciled
-                        ? "Source columns match the ledger totals only."
-                        : "Source totals unverified. Check each payment."}
-                    </T>
-                    <T color={muted}>
-                      Payments and paid fees only. Dues, bounced attempts,
-                      adjustments and principal or interest breakdowns stay out.
-                      Outstanding is for reference.
-                    </T>
-                  </>
+                  <T color={review.reconciled ? mint : gold}>
+                    {review.reconciled
+                      ? "Source columns match the ledger totals only."
+                      : "Source totals unverified. Check each payment."}
+                  </T>
                 )}
                 {!!review.unread && (
                   <T color={gold}>
                     {review.unread} dated rows could not be read. Compare the
                     PDF and add any missing payments before importing.
                   </T>
+                )}
+                {needs.length ? (
+                  <T color={gold}>
+                    {needs.length} to check · {rows.length - needs.length} ready
+                  </T>
+                ) : rows.length ? (
+                  <Btn title="Confirm import" on={submit} />
+                ) : (
+                  <T>No new payments selected.</T>
+                )}
+                {!!rows.length && (
+                  <Btn
+                    soft
+                    title={
+                      history
+                        ? "Hide transactions"
+                        : "View transactions · " + rows.length
+                    }
+                    on={() => {
+                      toggleHistory(!history);
+                      expand(undefined);
+                      more(8);
+                    }}
+                  />
                 )}
                 {ai === null ? (
                   <NemoLoader
@@ -341,91 +374,99 @@ export default function Statement() {
                 ) : ai ? (
                   <T color={muted}>{ai}</T>
                 ) : null}
-                <Btn soft title="Compare with PDF" on={preview} />
-                <Btn
-                  soft
-                  title="Add missing payment"
-                  disabled={rows.length >= 500}
-                  on={() =>
-                    select({
-                      id: randomUUID(),
-                      date: day(),
-                      amount: 0,
-                      description: "",
-                      category: review.loan ? "Debt repayment" : "Other",
-                      kind: "expense",
-                      period: "Once",
-                    })
-                  }
-                />
-                {needs.length > 0 ? (
-                  <Btn
-                    title={
-                      only
-                        ? "Show all"
-                        : "Review " + needs.length + " uncertain or suggested"
-                    }
-                    on={() => {
-                      filter(!only);
-                      more(8);
-                    }}
-                  />
-                ) : rows.length ? (
-                  <Btn title="Confirm import" on={submit} />
-                ) : (
-                  <T>No payments selected.</T>
+
+                {(history || !!review.unread || !rows.length) && (
+                  <>
+                    <Btn soft title="Compare with PDF" on={preview} />
+                    <Btn
+                      soft
+                      title="Add missing payment"
+                      disabled={rows.length >= 500}
+                      on={() =>
+                        select({
+                          id: randomUUID(),
+                          date: day(),
+                          amount: 0,
+                          description: "",
+                          category: review.loan ? "Debt repayment" : "Other",
+                          kind: "expense",
+                          period: "Once",
+                        })
+                      }
+                    />
+                  </>
                 )}
               </Card>
-              <T color={muted}>
-                Check amounts and direction. Exclude transfers between your
-                accounts. Only import payments once.
-              </T>
+              {!history && needs.length > 0 && (
+                <Label>Check this transaction</Label>
+              )}
               {visible.slice(0, limit).map((r) => {
                 const x = r.entry;
                 return (
                   <Card key={x.id}>
-                    <T color={pending(r) ? gold : mint}>
-                      {r.status} · {r.reason}
-                    </T>
-                    <T bold size={19}>
-                      {x.description} · {money(x.amount)}
-                    </T>
-                    <T>
-                      {x.date} · {x.kind} · {x.category}
-                    </T>
-                    {r.recurring && <T color={mint}>Repeats about monthly</T>}
-                    {duplicate(x) && <T color={gold}>Possible duplicate</T>}
-                    <View style={wrap}>
-                      {pending(r) && (
-                        <Btn
-                          title="Accept"
-                          on={() =>
-                            change((list) =>
-                              list.map((a) =>
-                                a.entry.id === x.id ? confirmRow(a, x) : a,
-                              ),
-                            )
-                          }
-                        />
-                      )}
-                      <Btn soft title="Correct" on={() => select(x)} />
+                    {history && (
                       <Btn
                         soft
-                        title="Exclude"
-                        on={() =>
-                          change((list) =>
-                            list.filter((a) => a.entry.id !== x.id),
-                          )
+                        title={
+                          x.date +
+                          " · " +
+                          x.description +
+                          " · " +
+                          money(x.amount) +
+                          (opened === x.id ? "  ▴" : "  ▾") +
+                          (pending(r) ? " · Check" : "")
                         }
+                        on={() => expand(opened === x.id ? undefined : x.id)}
                       />
-                    </View>
+                    )}
+                    {(!history || opened === x.id) && (
+                      <>
+                        <T color={pending(r) ? gold : mint}>
+                          {r.status} · {r.reason}
+                        </T>
+                        <T bold size={19}>
+                          {x.description} · {money(x.amount)}
+                        </T>
+                        <T>
+                          {x.date} · {x.kind} · {x.category}
+                        </T>
+                        {r.recurring && (
+                          <T color={mint}>Repeats about monthly</T>
+                        )}
+                        {duplicate(x) && <T color={gold}>Possible duplicate</T>}
+                        <View style={wrap}>
+                          {pending(r) && (
+                            <Btn
+                              title="Accept"
+                              on={() =>
+                                change((list) =>
+                                  list.map((a) =>
+                                    a.entry.id === x.id ? confirmRow(a, x) : a,
+                                  ),
+                                )
+                              }
+                            />
+                          )}
+                          <Btn soft title="Correct" on={() => select(x)} />
+                          <Btn
+                            soft
+                            title="Exclude"
+                            on={() =>
+                              change((list) =>
+                                list.filter((a) => a.entry.id !== x.id),
+                              )
+                            }
+                          />
+                        </View>
+                      </>
+                    )}
                   </Card>
                 );
               })}
               {visible.length > limit && (
                 <Btn soft title="Show more" on={() => more(limit + 8)} />
               )}
-              {needs.length > 0 && (
+              {history && needs.length > 0 && (
                 <T color={gold}>
                   Accept, correct or exclude {needs.length} remaining before
                   importing.

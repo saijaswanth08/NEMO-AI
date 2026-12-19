@@ -1,6 +1,15 @@
 import { reviewStatement, applySuggestions, confirmRow } from "../src/review";
 import { initial, report, type State } from "../src/finance";
 let n = 0;
+test("bank reimport skips saved matches once and checks extra identical rows", () => {
+  const line = "01/12/2026 Uber 120 DR";
+  const saved = { ...initial, entries: [parse(line).rows[0].entry] };
+  expect(parse(line, saved)).toMatchObject({ rows: [], skipped: 1 });
+  expect(parse(line + "\n" + line, saved)).toMatchObject({
+    rows: [{ status: "Check" }],
+    skipped: 1,
+  });
+});
 test("loan summary keeps conflicting figures separate and never creates a payment from them", () => {
   const result = parse(
     "Loan statement\nFuture Outstanding Loan Amount 140.00\nTotal loan amount repaid 310.00\nPrincipal component 310.00 300.00 10.00\nInstalment Amount 310.00 300.00 10.00",
