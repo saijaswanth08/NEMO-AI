@@ -104,7 +104,23 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
   const { token } = await request("/signup", 200, "", credentials);
   await request("/signup", 409, "", credentials);
   await request("/login", 401, "", { ...credentials, password: "test-wrong" });
-  const state = { ...initial, entries: rows };
+  const loan = {
+    batch: "loan.123.test",
+    original: 1000,
+    outstanding: 0,
+    emi: 100,
+    status: "Closed",
+    skipped: 0,
+    history: [
+      {
+        date: "2026-01-01",
+        title: "Payment",
+        columns: [0, 100, 0, 0, 0, 0, 0],
+        note: "Receipt",
+      },
+    ],
+  };
+  const state = { ...initial, entries: rows, loans: [loan] };
   await request(
     "/me",
     400,
@@ -200,6 +216,24 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
   await request("/me", 401, token);
   const fresh = await request("/login", 200, "", credentials);
   assert.deepEqual((await request("/me", 200, fresh.token)).state, state);
+  await request(
+    "/me",
+    200,
+    fresh.token,
+    { state: { ...state, loans: undefined }, rev: 1 },
+    "PUT",
+  );
+  assert.deepEqual((await request("/me", 200, fresh.token)).state.loans, [
+    loan,
+  ]);
+  await request(
+    "/me",
+    200,
+    fresh.token,
+    { state: { ...state, loans: [] }, rev: 2 },
+    "PUT",
+  );
+  assert.deepEqual((await request("/me", 200, fresh.token)).state.loans, []);
   await request("/me", 200, fresh.token, undefined, "DELETE");
   await request("/me", 401, fresh.token);
 });

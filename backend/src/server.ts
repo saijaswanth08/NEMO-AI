@@ -51,7 +51,7 @@ app.get("/samples/loans", (_, res) => {
 });
 app.get("/health", async (_, r) => {
   await db.get("SELECT 1");
-  r.json({ ok: true });
+  r.json({ ok: true, loanRecords: true });
 });
 app.get("/google/config", (_, r) => {
   r.json({ clientId: googleClientId() || null });
@@ -209,7 +209,41 @@ const entry = z
       (groups.includes(x.category) && x.period === "Once"),
   );
 const mapKey = z.string().regex(/^[A-Za-z ]{1,32}$/);
+const figure = z.number().finite().optional();
+const loanRecord = z.object({
+  batch: z
+    .string()
+    .regex(/^loan\.\d+\.[\w-]+$/)
+    .max(120),
+  original: figure,
+  reported: figure,
+  principal: figure,
+  difference: figure,
+  emi: figure,
+  first: figure,
+  outstanding: figure,
+  upfront: figure,
+  interest: figure,
+  other: figure,
+  processing: figure,
+  margin: figure,
+  status: z.string().max(40).optional(),
+  closed: z.string().max(40).optional(),
+  skipped: z.number().int().nonnegative(),
+  history: z
+    .array(
+      z.object({
+        date: z.string().refine(validDate),
+        title: z.string().max(90),
+        columns: z.array(z.number().finite()).max(50),
+        days: figure,
+        note: z.string().max(50),
+      }),
+    )
+    .max(5000),
+});
 const state = z.object({
+  loans: z.array(loanRecord).max(500).optional(),
   ready: z.boolean(),
   step: z.number().int().min(0).max(40),
   profile: z.record(mapKey, z.string().max(200)),
@@ -244,6 +278,9 @@ const state = z.object({
 });
 app.put("/me", async (req, res) => {
   const input = z.object({ rev: z.number().int(), state }).parse(req.body);
+  // A client predating statement storage may omit the field during another edit.
+  if (input.state.loans === undefined && res.locals.state.loans)
+    input.state.loans = res.locals.state.loans;
   if (
     !(await db.run(
       "UPDATE nemo_private.users SET state=$1,rev=rev+1 WHERE email=$2 AND rev=$3",
@@ -256,7 +293,7 @@ app.put("/me", async (req, res) => {
       409,
       "Changes on another device. Reopen the app before editing.",
     );
-  res.json({ rev: input.rev + 1 });
+  res.json({ rev: input.rev + 1, loanRecords: true });
 });
 app.use(
   rateLimit({
@@ -317,7 +354,13 @@ app.post(
         req.body.toString("ascii", 4, 8) !== "ftyp"
       )
         throw new Failure(400, "Record a fresh audio answer.");
-      res.json(await listen(req.body, controller.signal));
+      res.json(
+        await listen(
+          req.body,
+          controller.signal,
+          typeof req.query.field === "string" ? req.query.field : "",
+        ),
+      );
       return;
     }
     const { question, id, month } = z

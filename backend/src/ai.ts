@@ -35,18 +35,28 @@ async function groq(
   }
   throw new Failure(502, "Nemo could not complete that request. Try again.");
 }
-export async function listen(audio: Buffer, signal: AbortSignal) {
+export async function listen(audio: Buffer, signal: AbortSignal, field = "") {
   const data = new FormData();
   data.set(
     "file",
     new Blob([new Uint8Array(audio)], { type: "audio/mp4" }),
     "answer.m4a",
   );
-  data.set("model", "whisper-large-v3-turbo");
+  data.set(
+    "model",
+    field === "name" ? "whisper-large-v3" : "whisper-large-v3-turbo",
+  );
+  data.set("temperature", "0");
   data.set("language", "en");
   data.set(
     "prompt",
-    "Amounts in Indian rupees, written with digits. 15000, 3200, 500.",
+    field === "name"
+      ? "My name is Sai. My name is Priya. Call me Arjun. My name is Saeed. Indian English first names and full names."
+      : field === "age"
+        ? "I am 24 years old. My age is 30."
+        : field === "text"
+          ? "I am a student. I work as a software engineer. I get paid monthly."
+          : "Amounts in Indian rupees, written with digits. 15000, 3200, 500.",
   );
   return {
     text: z

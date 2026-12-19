@@ -16,7 +16,7 @@ const privacy = [
   ],
   [
     "Statements and categories",
-    "The Android app from version 1.2.0 reads bank and loan PDFs on your phone. For category suggestions, it can send selected business keywords through our server to Groq. Review every row before saving. Approved entries become part of your workspace and may later be included in chat.",
+    "The Android app reads bank and loan PDFs on your phone. For category suggestions, it can send selected business keywords through our server to Groq. Approved entries become part of your workspace and may later be included in chat. Saving a loan stores its extracted summary and lender ledger, including rows excluded from spending, in your Supabase account workspace until you delete the record or account. The original PDF stays on your device. Deleting a record alone leaves confirmed payments in Activity.",
     "Older versions may upload the PDF to our server for extraction. The server processes it in memory without saving the document to the database. Your original file stays on your device.",
   ],
   [
