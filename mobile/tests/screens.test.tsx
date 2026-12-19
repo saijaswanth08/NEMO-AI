@@ -259,6 +259,10 @@ test("loan review stays local and imports only payments", async () => {
   );
   expect(api).not.toHaveBeenCalled();
   expect(screen.getByText(/Source columns match/)).toBeTruthy();
+  expect(screen.getByText("Principal received")).toBeTruthy();
+  press("Statement history · 1 rows");
+  expect(screen.getByText("Amount Received for Cleared")).toBeTruthy();
+  press("Hide statement history");
   press("Confirm import");
   expect(mockUpdate.mock.calls[0][0].entries[0]).toMatchObject({
     amount: 120,

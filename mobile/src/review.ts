@@ -5,6 +5,12 @@ import {
   type Entry,
   type State,
 } from "./finance";
+import {
+  loanSummary,
+  movement,
+  uniquePayments,
+  type LoanSummary,
+} from "./loan";
 type Status = "Automatic" | "Suggested" | "Check" | "Confirmed";
 export type Row = {
   entry: Entry;
@@ -15,6 +21,7 @@ export type Row = {
 };
 export type Review = {
   loan: boolean;
+  summary?: LoanSummary;
   rows: Row[];
   unread: number;
   outstanding?: number;
@@ -104,7 +111,14 @@ export function reviewStatement(
     /\bloan\b/i.test(text) &&
     /instal+ment|principal|repayment/i.test(text) &&
     /outstanding|penal charges|loan statement/i.test(text);
-  const review: Review = { rows: [], loan, unread: 0 };
+  const summary = loan ? loanSummary(lines) : undefined;
+  const review: Review = {
+    rows: [],
+    loan,
+    unread: 0,
+    summary,
+    outstanding: summary?.outstanding,
+  };
   const totals = [0, 0, 0, 0, 0, 0];
   let expected: number[] | undefined;
   const known = new Map<string, string>();
@@ -119,8 +133,6 @@ export function reviewStatement(
   }
   state.entries.forEach(remember);
   for (const line of lines) {
-    if (loan && /^total outstanding amount/i.test(line))
-      review.outstanding = decimals(line)[0];
     if (loan && /^-?\s*total\s+-/i.test(line)) expected = decimals(line);
     const m = line.match(
       /^(?:\d+[.)]?\s+)?(\d{1,4})[-/. ](\d{1,2}|[a-z]{3,9})[-/. ](\d{2}|\d{4})\s+(.+)$/i,
@@ -142,17 +154,18 @@ export function reviewStatement(
       )
     )
       continue;
-    if (loan) {
+    if (summary) {
       // Lender ledger: debit, credit, bounce due/paid, penalty due/paid, days, balance.
       const cols = decimals(detail);
+      const item = movement(date, detail, cols);
+      summary.history.push(item);
       if (cols.length !== 7) {
         review.unread++;
         continue;
       }
       totals.forEach((_, i) => (totals[i] += Math.round(cols[i] * 100)));
-      if (/bounc(ed|ing)|revers|adjustment|waiver|refund|cancel/i.test(detail))
-        continue;
-      if (!/^(amount|payment)\s+received\b/i.test(detail)) {
+      if (item.note !== "Receipt") {
+        if (item.note !== "Ledger only") continue;
         if (cols[1] || cols[3] || cols[5]) review.unread++;
         continue;
       }
@@ -224,15 +237,24 @@ export function reviewStatement(
     });
     remember(entry);
   }
-  if (loan) {
+  if (summary) {
     review.reconciled =
+      !review.unread &&
       !!expected &&
       expected.length === 6 &&
       totals.every((v, i) => Math.round(expected![i] * 100) === v);
-    if (!review.reconciled)
+    const count = review.rows.length;
+    review.rows = uniquePayments(review.rows, state.entries);
+    summary.skipped = count - review.rows.length;
+    const reversal = summary.history.some(
+      (m) => m.note === "Reversal or waiver",
+    );
+    if (!review.reconciled || reversal)
       for (const r of review.rows) {
         r.status = "Check";
-        r.reason = "Check paid column against PDF";
+        r.reason = reversal
+          ? "Check for reversed payments"
+          : "Check paid column against PDF";
       }
   } else
     for (const r of review.rows) {

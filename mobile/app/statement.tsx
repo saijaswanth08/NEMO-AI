@@ -1,4 +1,6 @@
 import { NemoLoader } from "../src/NemoLoader";
+import { LoanSummaryCard } from "../src/LoanSummaryCard";
+import { uniquePayments } from "../src/loan";
 import { useState, useRef, useEffect } from "react";
 import { View, Alert, Platform } from "react-native";
 import { router } from "expo-router";
@@ -106,7 +108,7 @@ export default function Statement() {
   function read(text: string) {
     try {
       const result = reviewStatement(text, s, randomUUID);
-      if (!result.rows.length)
+      if (!result.rows.length && !result.summary)
         return stop(
           result.loan
             ? "No supported paid loan entries found. Scheduled amounts are excluded."
@@ -174,6 +176,16 @@ export default function Statement() {
   }
   function submit() {
     if (needs.length || !entries.length) return;
+    if (
+      review?.loan &&
+      uniquePayments(rows, s.entries).length !== entries.length
+    ) {
+      Alert.alert(
+        "Check duplicate payments",
+        "A payment matches saved activity or another entry. Correct or exclude the duplicate before importing.",
+      );
+      return;
+    }
     const save = () =>
       update({ entries: [...entries, ...s.entries] }, () => router.back());
     if (entries.some(duplicate))
@@ -278,9 +290,10 @@ export default function Statement() {
           )}
           {review && (
             <>
+              {review.summary && <LoanSummaryCard data={review.summary} />}
               <Card glow>
                 <Label>
-                  {review.loan ? "Loan statement" : "Bank statement"} ·{" "}
+                  {review.loan ? "Selected for import" : "Bank statement"} ·{" "}
                   {rows.length} entries
                 </Label>
                 <T bold size={24}>
@@ -302,14 +315,9 @@ export default function Statement() {
                 </T>
                 {review.loan && (
                   <>
-                    {review.outstanding !== undefined && (
-                      <T>
-                        Outstanding on statement · {money(review.outstanding)}
-                      </T>
-                    )}
                     <T color={review.reconciled ? mint : gold}>
                       {review.reconciled
-                        ? "Source columns match statement totals."
+                        ? "Source columns match the ledger totals only."
                         : "Source totals unverified. Check each payment."}
                     </T>
                     <T color={muted}>

@@ -187,6 +187,80 @@ const batch: Case[] = [
   ["balance-only", page(h, "01/12/2026|Carry forward|||1,234.00"), []],
   ["conflicting", page(h, "01/12/2026|Transfer|120.00|80.00|800.00"), []],
 ];
+const summaries = new Map<string, Record<string, unknown>>();
+for (let i = 0; i < 20; i++) {
+  const name = "loan-case-" + i;
+  const emi = 800 + i * 25,
+    fee = i % 3 === 0 ? 50 : 0,
+    penalty = i % 4 === 0 ? 2.25 : 0;
+  const advance = i % 2 === 0 ? emi : 0,
+    closed = i % 5 < 2;
+  const balance = closed ? 0 : 3 * emi,
+    principal = emi + advance;
+  const status = closed ? "Closed" : "Active";
+  const fmt = (n: number) => n.toFixed(2);
+  const header = [
+    loan,
+    "Loan Amount " + fmt(principal + balance),
+    "Loan Status " + status,
+    ...(closed ? ["Date of closure 03-Nov-2026"] : []),
+    (i % 2 ? "Monthly EMI " : "Instalment Amount ") + fmt(emi),
+    "Principal Component " + fmt(principal) + " " + fmt(principal) + " 0.00",
+    "Total Loan Amount Repaid " + fmt(principal),
+    "Interest Component 0.00 0.00 0.00",
+    "Outstanding balance " + fmt(balance),
+  ];
+  const ledger = [
+    "01-Nov-2026 Instalment due " +
+      fmt(principal) +
+      " 0.00 0.00 0.00 0.00 0.00 0 " +
+      fmt(principal + balance),
+    ...(fee
+      ? [
+          "02-Nov-2026 Bounced 0.00 0.00 50.00 0.00 0.00 0.00 1 " +
+            fmt(principal + balance),
+        ]
+      : []),
+    (i % 2 ? "03/11/2026 Payment Received " : "2026-11-03 Amount Received ") +
+      "0.00 " +
+      fmt(emi) +
+      " 0.00 " +
+      fmt(fee) +
+      " " +
+      fmt(penalty) +
+      " " +
+      fmt(penalty) +
+      " 2 " +
+      fmt(balance + advance),
+    ...(advance
+      ? [
+          "03-Nov-2026 Adjustment of Adv EMI 0.00 " +
+            fmt(advance) +
+            " 0.00 0.00 0.00 0.00 0 " +
+            fmt(balance),
+        ]
+      : []),
+    "- Total - " +
+      [principal, principal, fee, fee, penalty, penalty].map(fmt).join(" "),
+  ];
+  batch.push([
+    name,
+    i % 3 ? [header, ledger] : [[...header, ...ledger]],
+    [-emi, ...(fee ? [-fee] : []), ...(penalty ? [-penalty] : [])],
+    true,
+  ]);
+  summaries.set(name, {
+    original: principal + balance,
+    principal,
+    reported: principal,
+    emi,
+    status,
+    outstanding: balance,
+    interest: 0,
+    closed: closed ? "03-Nov-2026" : undefined,
+    history: ledger.length - 1,
+  });
+}
 function generate(name: string, pages: Page[]) {
   const doc = new PDFDocument();
   for (const lines of pages) {
@@ -236,6 +310,23 @@ async function main() {
     try {
       assert.deepEqual(amounts, expected);
       assert.equal(result.loan, isLoan);
+      if (summaries.has(name)) {
+        assert.equal(result.reconciled, true);
+        const s = result.summary!;
+        for (const [field, value] of Object.entries(summaries.get(name)!))
+          assert.equal(
+            field === "history" ? s.history.length : s[field as keyof typeof s],
+            value,
+            field,
+          );
+        const again = reviewStatement(
+          text.join("\n"),
+          { ...initial, entries: result.rows.map((r) => r.entry) },
+          () => String(++i),
+        );
+        assert.equal(again.rows.length, 0);
+        assert.equal(again.summary?.skipped, expected.length);
+      }
       if (expected.length) assert.equal(result.unread, 0);
       cases.push({ name, text: text.join("\n"), expected, isLoan });
       if (name === "split-columns" || name === "reversed")
@@ -247,7 +338,8 @@ async function main() {
         Math.round(performance.now() - started) + "ms",
       );
       passed++;
-    } catch {
+    } catch (error) {
+      console.log(String(error));
       console.log("FAIL", name, amounts.slice(0, 4), text[0].slice(0, 145));
       process.exitCode = 1;
     }

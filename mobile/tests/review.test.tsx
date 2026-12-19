@@ -1,6 +1,41 @@
 import { reviewStatement, applySuggestions, confirmRow } from "../src/review";
 import { initial, report, type State } from "../src/finance";
 let n = 0;
+test("loan summary keeps conflicting figures separate and never creates a payment from them", () => {
+  const result = parse(
+    "Loan statement\nFuture Outstanding Loan Amount 140.00\nTotal loan amount repaid 310.00\nPrincipal component 310.00 300.00 10.00\nInstalment Amount 310.00 300.00 10.00",
+  );
+  expect(result.summary).toMatchObject({
+    original: undefined,
+    emi: undefined,
+    reported: 310,
+    principal: 300,
+    difference: 10,
+  });
+  expect(result.rows).toHaveLength(0);
+});
+test("duplicate loan lines and a saved combined debit don't inflate spending", () => {
+  const line =
+    "03-Nov-2026 Payment Received 0.00 125.00 0.00 5.00 0.00 0.00 0 0.00";
+  const text = "Loan statement\nPrincipal\n" + line;
+  const result = parse(text + "\n" + line);
+  expect(result.rows.map((r) => r.entry.amount)).toEqual([125, 5]);
+  expect(result.summary?.history).toHaveLength(2);
+  expect(
+    parse(text, {
+      ...initial,
+      entries: [
+        { ...result.rows[0].entry, description: "Shop", category: "Groceries" },
+      ],
+    }).rows,
+  ).toHaveLength(2);
+  expect(
+    parse(text, {
+      ...initial,
+      entries: [{ ...result.rows[0].entry, amount: 130 }],
+    }).rows,
+  ).toHaveLength(0);
+});
 const parse = (s: string, state: State = initial) =>
   reviewStatement(s, state, () => String(++n));
 test("statement totals, signed transfers and date validation", () => {
