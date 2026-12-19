@@ -3,7 +3,13 @@ import { View } from "react-native";
 import type { LoanSummary } from "./loan";
 import { Btn, Card, Label, T, gold, mint, money, muted, row } from "./ui";
 
-export function LoanSummaryCard({ data: s }: { data: LoanSummary }) {
+export function LoanSummaryCard({
+  data: s,
+  saved = false,
+}: {
+  data: LoanSummary;
+  saved?: boolean;
+}) {
   const [limit, show] = useState(0);
   const [details, expand] = useState(false);
   const receipts = s.history.filter((m) => m.note === "Receipt");
@@ -32,7 +38,16 @@ export function LoanSummaryCard({ data: s }: { data: LoanSummary }) {
   }
   return (
     <Card glow>
-      <Label>Loan summary · From PDF</Label>
+      <Label>
+        {saved ? "Saved loan · Statement snapshot" : "Loan summary · From PDF"}
+      </Label>
+      {!saved && (
+        <T size={13} color={muted}>
+          Saving stores the summary and full lender history in your account
+          until deleted. Only selected payments count as spending. The PDF stays
+          on this phone.
+        </T>
+      )}
       <T size={25} bold>
         {s.status ?? "Status not listed"}
       </T>
@@ -79,9 +94,8 @@ export function LoanSummaryCard({ data: s }: { data: LoanSummary }) {
           {line("Bounce fees paid", receipts.length ? sum(3) : undefined)}
           {line("Penalties paid", receipts.length ? sum(5) : undefined)}
           <T color={muted} size={13}>
-            The first instalment may include fees. Only the entries selected
-            below will be saved. Basic loan details stay on this device until
-            sign-out. The full ledger stays in this review.
+            The first instalment may include fees. Ledger totals include all
+            source rows, even those left out of spending.
           </T>
           <Btn
             soft

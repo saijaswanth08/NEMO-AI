@@ -27,12 +27,10 @@ export async function api<T>(
 ): Promise<T> {
   if (!base || (!__DEV__ && !base.startsWith("https://")))
     throw new Error("A secure API address is missing from this build.");
+  const voice = path.split("?")[0] === "/voice";
   const c = new AbortController(),
     stop = () => c.abort(),
-    timeout = setTimeout(
-      stop,
-      path === "/chat" || path === "/voice" ? 135000 : 100000,
-    );
+    timeout = setTimeout(stop, path === "/chat" || voice ? 135000 : 100000);
   if (signal?.aborted) {
     clearTimeout(timeout);
     throw new Error("Cancelled.");
@@ -42,7 +40,6 @@ export async function api<T>(
     // Expo fetch replaces a File's explicit Content-Type with Android's
     // inferred MIME type. Send bytes to preserve the API's exact media type.
     const file = data instanceof File ? data : null;
-    const voice = path === "/voice";
     if (file && file.size > (voice ? 5 : 6) * 1024 * 1024)
       throw new ApiError(
         413,
@@ -65,7 +62,7 @@ export async function api<T>(
       headers: {
         ...(token ? { Authorization: "Bearer " + token } : {}),
         "Content-Type": file
-          ? path === "/voice"
+          ? voice
             ? "audio/mp4"
             : "application/pdf"
           : "application/json",

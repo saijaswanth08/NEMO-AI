@@ -25,19 +25,6 @@ export function useNemo() {
   return useContext(Context)!;
 }
 function useSession() {
-  const [loanInfo, setLoanInfo] = useState<Snapshot>();
-  function rememberLoan(info: Snapshot) {
-    setLoanInfo(info);
-    void Secure.setItemAsync(
-      "latestLoan",
-      JSON.stringify({ email: w.email, info }),
-    ).catch(() =>
-      Alert.alert(
-        "Loan details",
-        "Payments saved. Extra loan details are available for this session only.",
-      ),
-    );
-  }
   // Public OAuth audience, available before the free server wakes up.
   const [googleClient, configureGoogle] = useState(
     process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "",
@@ -72,15 +59,47 @@ function useSession() {
   async function load(t: string, created?: Workspace) {
     const next = created ?? (await api<Workspace>("/me", t));
     await Secure.setItemAsync("session", t);
-    setLoanInfo(undefined);
+
+    // Migrate the last 1.3.3 device summary only for its original account.
     if (imports(next.state.entries).cards.some((c) => c.loan)) {
       try {
         const cached = JSON.parse(
           (await Secure.getItemAsync("latestLoan")) ?? "null",
         );
-        if (cached?.email === next.email) setLoanInfo(cached.info);
+        if (
+          cached?.email === next.email &&
+          cached.info?.batch &&
+          next.state.entries.some((e) =>
+            e.id.startsWith(cached.info.batch + "."),
+          )
+        ) {
+          if (!next.state.loans?.some((l) => l.batch === cached.info.batch)) {
+            const record: Snapshot = {
+              ...cached.info,
+              history: [],
+              skipped: 0,
+            };
+            const state = {
+              ...next.state,
+              loans: [record, ...(next.state.loans ?? [])],
+            };
+            const result = await api<{ rev: number; loanRecords?: boolean }>(
+              "/me",
+              t,
+              { state, rev: next.rev },
+              "PUT",
+            );
+            next.rev = result.rev;
+            if (!result.loanRecords) throw Error();
+            next.state = state;
+          }
+          await Secure.deleteItemAsync("latestLoan");
+        }
       } catch {
-        /* Payments remain available without device metadata. */
+        Alert.alert(
+          "Earlier loan details",
+          "Could not sync the previous device summary. Reopen Nemo before signing out to retry.",
+        );
       }
     }
     set(next);
@@ -121,7 +140,6 @@ function useSession() {
     return () => listener.remove();
   }, []);
   async function clear() {
-    setLoanInfo(undefined);
     await Secure.deleteItemAsync("latestLoan").catch(() => {});
     await Secure.deleteItemAsync("session");
     await sync({}).catch(() => {});
@@ -132,12 +150,14 @@ function useSession() {
   async function save(patch: Partial<State>) {
     const w = latest.current;
     const state = { ...w.state, ...patch };
-    const { rev } = await api<{ rev: number }>(
-      "/me",
-      token,
-      { state, rev: w.rev },
-      "PUT",
-    );
+    const { rev, loanRecords } = await api<{
+      rev: number;
+      loanRecords?: boolean;
+    }>("/me", token, { state, rev: w.rev }, "PUT");
+    if (patch.loans && !loanRecords)
+      throw Error(
+        "Loan sync unavailable. Reopen Nemo to check saved payments.",
+      );
     latest.current = { ...w, state, rev };
     set(latest.current);
     void checkLimit(w.state, state).catch(problem);
@@ -150,8 +170,6 @@ function useSession() {
   }
   return {
     s: w.state,
-    loanInfo,
-    rememberLoan,
     email: w.email,
     token,
     busy,

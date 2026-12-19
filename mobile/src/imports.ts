@@ -1,12 +1,8 @@
 import { day, sum, type Entry } from "./finance";
 import type { LoanSummary } from "./loan";
-export type Snapshot = Pick<
-  LoanSummary,
-  "original" | "outstanding" | "status" | "closed" | "emi" | "reported"
-> & { batch: string };
+export type Snapshot = LoanSummary & { batch: string };
 export function snapshot(batch: string, s: LoanSummary): Snapshot {
-  const { original, outstanding, status, closed, emi, reported } = s;
-  return { batch, original, outstanding, status, closed, emi, reported };
+  return { ...s, batch };
 }
 // A batch prefix survives the existing API's entry schema and ordinary edits.
 // It carries no statement amounts, customer information or document names.

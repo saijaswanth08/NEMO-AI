@@ -27,7 +27,7 @@ import {
 import { useNemo, problem } from "../src/store";
 import { groups, periods, day, type Entry } from "../src/finance";
 import { api } from "../src/api";
-import { spokenAmount } from "../src/spokenAmount";
+import { voiceAnswer } from "../src/voiceAnswer";
 const speechPreset = {
   ...RecordingPresets.HIGH_QUALITY,
   numberOfChannels: 1,
@@ -211,22 +211,42 @@ export default function Setup() {
         const file = new File(recorder.uri);
         try {
           const { text } = await api<{ text: string }>(
-            "/voice",
+            "/voice?field=" +
+              (numeric
+                ? "amount"
+                : selected === "name" || selected === "age"
+                  ? selected
+                  : "text"),
             token,
             file,
             "POST",
             controller.signal,
           );
-          const clean = text.replace(/[.!?]$/, "").trim();
-          const value = numeric
-            ? spokenAmount(clean)
-            : [...options]
-                .sort((a, b) => b.length - a.length)
-                .find((o) => clean.toLowerCase().includes(o.toLowerCase())) ||
-              clean;
+          const value = voiceAnswer(selected, text, options, numeric);
           if (!value)
-            throw new Error("Please say the amount in digits or type it.");
+            throw new Error(
+              numeric
+                ? "Please say the amount in digits or type it."
+                : "Please try a shorter answer or enter it manually.",
+            );
           answer(selected, value);
+          if (
+            selected === "name" &&
+            /^(saeed|sayeed|said|sigh|sy|sayed|say)$/i.test(value)
+          ) {
+            Alert.alert(
+              "Did I hear your name correctly?",
+              "Choose your spelling or edit the name field.",
+              [
+                { text: "Sai", onPress: () => answer("name", "Sai") },
+                {
+                  text: value,
+                  onPress: () => answer("name", value),
+                },
+                { text: "Edit manually", onPress: () => answer("name", "") },
+              ],
+            );
+          }
         } finally {
           request.current = null;
           if (file.exists) file.delete();

@@ -27,7 +27,7 @@ export default function Home() {
 }
 function Dashboard({ info }: { info: ReturnType<typeof imports> }) {
   const [all, showAll] = useState(info.all);
-  const { s, loanInfo } = useNemo(),
+  const { s } = useNemo(),
     r = report(s, all ? "" : undefined),
     top = r.breakdown[0],
     left = all ? null : r.budgetLeft;
@@ -108,7 +108,7 @@ function Dashboard({ info }: { info: ReturnType<typeof imports> }) {
       </Card>
       {all &&
         info.cards.map((c) => {
-          const loan = loanInfo?.batch === c.batch ? loanInfo : undefined;
+          const loan = s.loans?.find((l) => l.batch === c.batch);
           return (
             <Card key={c.batch}>
               <Label>
@@ -156,6 +156,13 @@ function Dashboard({ info }: { info: ReturnType<typeof imports> }) {
           );
         })}
       <View style={wrap}>
+        {!!s.loans?.length && (
+          <Btn
+            soft
+            title={"Saved loans · " + s.loans.length}
+            on={() => router.push("/loans")}
+          />
+        )}
         <Btn title="+ Add entry" on={() => router.push("/entry")} />
         <Btn soft title="Ask Nemo  ↗" on={() => router.push("/chat")} />
       </View>

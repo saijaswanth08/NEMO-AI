@@ -1,0 +1,60 @@
+import { spokenAmount } from "./spokenAmount";
+export function voiceAnswer(
+  field: string,
+  text: string,
+  options: string[] = [],
+  numeric = false,
+) {
+  const clean = text
+    .trim()
+    .replace(/[.!?,]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (numeric) return spokenAmount(clean);
+  if (field === "name") {
+    const name = clean
+      .replace(
+        /^(?:(?:hi|hello|hey)(?: nemo)?[,.!]?\s+)?(?:my (?:full |first )?name(?: is|['’]s)|i am|i['’]m|this is|(?:you can |please )?call me|it's|it is|myself)\b[\s:,.!-]*/i,
+        "",
+      )
+      .split(
+        /\s+(?:and (?:i\b|my\b)|from\b|here\b|please\b|thank you\b)|[,!;]/i,
+      )[0]
+      .trim();
+    if (/^s[. -]*a[. -]*i$/i.test(name)) return "Sai";
+    if (
+      !name ||
+      name.split(" ").length > 6 ||
+      !/^['’a-zA-Z\u00c0-\u02ff\u0300-\u1fff\u3040-\u9fff\uac00-\ud7af .-]+$/.test(
+        name,
+      ) ||
+      /^(my name|call me|hello|hi|thank you|i am)$/i.test(name)
+    )
+      return;
+    return name;
+  }
+  if (field === "age") {
+    const age = clean.match(/\b\d{1,3}(?:\s*(?:-|to)\s*\d{1,3})?\b/g);
+    if (age?.length === 1) return age[0];
+    return spokenAmount(clean);
+  }
+  const value = clean.replace(
+    /^i (?:am|work as|am working as) (?:an? )?|^i['’]m (?:an? )?|^my (?:job|occupation|income source|goal|biggest challenge) is (?:to )?|^i want to |^i get paid |^i work in /i,
+    "",
+  );
+  const normalized = value.toLowerCase().replace(/[- ]+/g, " ");
+  if (!/\b(not|never|don't|cannot)\b/i.test(value)) {
+    if (
+      field === "frequency" &&
+      /\b(every two weeks|every 2 weeks|biweekly|bi weekly)\b/.test(normalized)
+    )
+      return "Fortnightly";
+    const matches = options.filter((o) =>
+      (" " + normalized + " ").includes(
+        " " + o.toLowerCase().replace(/-/g, " ") + " ",
+      ),
+    );
+    if (matches.length) return matches.sort((a, b) => b.length - a.length)[0];
+  }
+  return field === "frequency" ? undefined : value;
+}

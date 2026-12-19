@@ -21,6 +21,7 @@ function Routes() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="entry" />
           <Stack.Screen name="history" />
+          <Stack.Screen name="loans" />
         </Stack.Protected>
         <Stack.Screen name="setup" />
         <Stack.Screen name="statement" />

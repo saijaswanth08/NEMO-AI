@@ -27,6 +27,7 @@ export type Goal = { id: string; name: string; target: number; saved: number };
 export type Msg = { role: "user" | "assistant"; content: string };
 export type Thread = { id: string; messages: Msg[] };
 export type State = {
+  loans?: import("./imports").Snapshot[];
   profile: Record<string, string>;
   step: number;
   ready: boolean;

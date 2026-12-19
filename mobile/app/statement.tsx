@@ -37,7 +37,7 @@ import {
 } from "../src/review";
 
 export default function Statement() {
-  const { s, token, update, rememberLoan } = useNemo();
+  const { s, token, update } = useNemo();
   const [file, choose] = useState<Picker.DocumentPickerAsset>(),
     [review, set] = useState<Review>(),
     [edit, select] = useState<Entry>(),
@@ -180,8 +180,21 @@ export default function Statement() {
   function change(fn: (rows: Row[]) => Row[]) {
     set((prev) => prev && { ...prev, rows: fn(prev.rows) });
   }
+  const alreadySaved =
+    review?.summary &&
+    s.loans?.find(
+      (l) =>
+        JSON.stringify(l.history) === JSON.stringify(review.summary?.history) &&
+        l.original === review.summary?.original &&
+        l.reported === review.summary?.reported &&
+        l.status === review.summary?.status &&
+        l.emi === review.summary?.emi &&
+        l.outstanding === review.summary?.outstanding &&
+        l.closed === review.summary?.closed,
+    );
   function submit() {
-    if (needs.length || !entries.length) return;
+    if (needs.length || (!entries.length && (!review?.summary || alreadySaved)))
+      return;
     if (
       review?.loan &&
       uniquePayments(rows, s.entries).length !== entries.length
@@ -193,28 +206,64 @@ export default function Statement() {
       return;
     }
     const save = () => {
+      const prior =
+        review?.summary && !entries.length && review.summary.skipped
+          ? s.loans?.filter(
+              (l) =>
+                !l.history.length &&
+                l.original === review.summary?.original &&
+                l.emi === review.summary?.emi &&
+                l.closed === review.summary?.closed &&
+                l.outstanding === review.summary?.outstanding &&
+                l.reported === review.summary?.reported &&
+                l.original !== undefined,
+            )
+          : undefined;
       const batch =
+        alreadySaved?.batch ??
+        (prior?.length === 1 ? prior[0].batch : undefined) ??
         (review?.loan ? "loan" : "bank") +
-        "." +
-        Date.now() +
-        "." +
-        randomUUID();
+          "." +
+          Date.now() +
+          "." +
+          randomUUID();
       const tagged = entries.map((e) => ({ ...e, id: batch + "." + e.id }));
       const t = totals(tagged);
-      update({ entries: [...tagged, ...s.entries] }, () => {
-        if (review?.summary) rememberLoan(snapshot(batch, review.summary));
-        router.back();
-        Alert.alert(
-          "Import successful",
-          t.count +
-            (t.count === 1 ? " transaction" : " transactions") +
-            " saved · " +
-            money(t.received) +
-            " in · " +
-            money(t.spent) +
-            " out. Home and Activity now show all dates.",
-        );
-      });
+      const record =
+        review?.summary && !alreadySaved
+          ? snapshot(batch, review.summary)
+          : undefined;
+      update(
+        {
+          entries: [...tagged, ...s.entries],
+          ...(record
+            ? {
+                loans: [
+                  record,
+                  ...(s.loans ?? []).filter((l) => l.batch !== batch),
+                ],
+              }
+            : {}),
+        },
+        () => {
+          router.back();
+          if (!tagged.length)
+            return Alert.alert(
+              "Loan saved",
+              "Open Saved loans on Home. No additional payments were recorded.",
+            );
+          Alert.alert(
+            "Import successful",
+            t.count +
+              (t.count === 1 ? " transaction" : " transactions") +
+              " saved · " +
+              money(t.received) +
+              " in · " +
+              money(t.spent) +
+              " out. Home and Activity now show all dates.",
+          );
+        },
+      );
     };
     if (rows.some((r) => r.status !== "Confirmed" && duplicate(r.entry)))
       Alert.alert(
@@ -371,8 +420,17 @@ export default function Statement() {
                   </T>
                 ) : rows.length ? (
                   <Btn title="Confirm import" on={submit} />
+                ) : review.summary &&
+                  !alreadySaved &&
+                  (review.summary.history.length > 0 ||
+                    review.summary.original !== undefined) ? (
+                  <Btn title="Save loan details only" on={submit} />
                 ) : (
-                  <T>No new payments selected.</T>
+                  <T>
+                    {alreadySaved
+                      ? "Loan already saved. No new payments."
+                      : "No new payments selected."}
+                  </T>
                 )}
                 {!!rows.length && (
                   <Btn

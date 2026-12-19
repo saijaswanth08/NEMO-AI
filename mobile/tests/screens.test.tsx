@@ -21,10 +21,9 @@ import Setup from "../app/setup";
 import Plan from "../app/(tabs)/plan";
 import Ledger from "../app/(tabs)/ledger";
 import Home from "../app/(tabs)/home";
+import Loans from "../app/loans";
 import { Alert, View } from "react-native";
 import { day } from "../src/finance";
-import type { Snapshot } from "../src/imports";
-let mockLoan: Snapshot | undefined;
 import Chat from "../app/(tabs)/chat";
 import Settings from "../app/(tabs)/settings";
 import History from "../app/history";
@@ -39,10 +38,6 @@ const mockState = {
 jest.mock("../src/store", () => ({
   useNemo: () => ({
     s: mockState,
-    loanInfo: mockLoan,
-    rememberLoan: (x: Snapshot) => {
-      mockLoan = x;
-    },
     update: mockUpdate,
     email: "test@example.org",
   }),
@@ -320,6 +315,7 @@ test.each(["bank", "loan"])(
       expect(alert).not.toHaveBeenCalled();
       const [patch, done] = mockUpdate.mock.calls[0];
       mockState.entries = patch.entries;
+      mockState.loans = patch.loans;
       act(() => done());
       expect(alert).toHaveBeenCalledWith(
         "Import successful",
@@ -347,7 +343,7 @@ test.each(["bank", "loan"])(
     } finally {
       alert.mockRestore();
       mockState.entries = saved;
-      mockLoan = undefined;
+      mockState.loans = undefined;
     }
   },
 );
@@ -390,15 +386,21 @@ test("unverified loan asks about a receipt before saving and skips it on reimpor
   try {
     mockState.entries = mockUpdate.mock.calls[0][0].entries;
     await reviewPdf(text);
+    press("Save loan details only");
+    expect(mockUpdate.mock.calls[1][0].entries).toHaveLength(1);
+    mockState.loans = mockUpdate.mock.calls[1][0].loans;
+    await reviewPdf(text);
+    expect(screen.queryByText("Save loan details only")).toBeNull();
     expect(screen.queryByText("Confirm import")).toBeNull();
     expect(
       screen.getByText(/possible duplicate entries left out/),
     ).toBeTruthy();
   } finally {
     mockState.entries = saved;
+    mockState.loans = undefined;
   }
 });
-test("loan review stays local and imports only payments", async () => {
+test("loan review saves ledger after confirmation and offers separate deletion choices", async () => {
   mockPicker.mockReturnValueOnce({
     canceled: false,
     assets: [{ uri: "file:///loan.pdf", name: "loan.pdf" }],
@@ -425,6 +427,25 @@ test("loan review stays local and imports only payments", async () => {
     amount: 120,
     category: "Debt repayment",
   });
+  const before = mockState.entries;
+  const dialog = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  try {
+    const patch = mockUpdate.mock.calls[0][0];
+    mockState.entries = patch.entries;
+    mockState.loans = patch.loans;
+    expect(patch.loans[0].history).toHaveLength(1);
+    render(<Loans />);
+    press("Delete saved loan");
+    const buttons = dialog.mock.calls[0][2]!;
+    buttons[1].onPress!();
+    expect(mockUpdate.mock.calls[1][0]).toEqual({ loans: [] });
+    buttons[2].onPress!();
+    expect(mockUpdate.mock.calls[2][0]).toEqual({ loans: [], entries: [] });
+  } finally {
+    dialog.mockRestore();
+    mockState.entries = before;
+    mockState.loans = undefined;
+  }
 });
 
 test("PDF reading has one cancellable Nemo loader", async () => {
