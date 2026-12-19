@@ -5,7 +5,7 @@ import {
   type BottomTabBarProps,
 } from "@react-navigation/bottom-tabs";
 import { NemoFace } from "../../src/Nemo";
-import { T, row } from "../../src/ui";
+import { T, row, mint, muted, bg, surface } from "../../src/ui";
 import { Tabs, router } from "expo-router";
 import {
   House,
@@ -14,7 +14,6 @@ import {
   MessageCircle,
   Settings,
 } from "lucide-react-native";
-import { mint, muted, bg } from "../../src/ui";
 const items = [
   ["home", "Home", House],
   ["ledger", "Activity", Wallet],
@@ -103,7 +102,9 @@ function MenuBar(props: BottomTabBarProps) {
               position: "absolute",
               bottom: bottom + 4,
               right: 86,
-              backgroundColor: "#f5fffb",
+              backgroundColor: surface,
+              borderColor: "#346258",
+              borderWidth: 1,
               borderRadius: 19,
               borderBottomRightRadius: 5,
               paddingHorizontal: 16,
@@ -129,13 +130,11 @@ function MenuBar(props: BottomTabBarProps) {
                   paddingRight: 12,
                   opacity: pressed ? 0.55 : 1,
                   borderTopWidth: path === "/settings" ? 1 : 0,
-                  borderColor: "#cde3dc",
+                  borderColor: "#30414a",
                 })}
               >
-                <Icon color="#126b59" size={20} />
-                <T bold color={bg}>
-                  {title}
-                </T>
+                <Icon color={mint} size={20} />
+                <T bold>{title}</T>
               </Pressable>
             ))}
           </View>
