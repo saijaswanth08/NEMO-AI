@@ -28,10 +28,12 @@ import { useNemo, problem } from "../src/store";
 import { groups, periods, day, type Entry } from "../src/finance";
 import { api } from "../src/api";
 import { voiceAnswer } from "../src/voiceAnswer";
+import { voicePause } from "../src/voicePause";
 const speechPreset = {
   ...RecordingPresets.HIGH_QUALITY,
   numberOfChannels: 1,
   bitRate: 64000,
+  isMeteringEnabled: true,
 };
 const steps = [
   ["About you", "What should I call you?", "name", "Name"],
@@ -176,6 +178,33 @@ export default function Setup() {
   const numeric = fields.some((f) => f[2] === selected && f[3].includes("₹"));
   const recorder = useAudioRecorder(speechPreset);
   const request = useRef<AbortController | null>(null);
+  const active = useRef(false);
+  const recording = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      recording.current = false;
+      void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+    };
+  }, []);
+  useEffect(() => {
+    if (status !== "Recording") return;
+    const detect = voicePause();
+    const start = Date.now();
+    const timer = setInterval(() => {
+      if (!recording.current) return;
+      let level: number | undefined;
+      try {
+        level = recorder.getStatus().metering;
+      } catch {
+        /* Manual stop still works on unsupported devices. */
+      }
+      const action = detect(Date.now() - start, level);
+      if (action) void record(action === "quiet");
+    }, 100);
+    return () => clearInterval(timer);
+  }, [status]);
   useEffect(() => {
     return () => {
       void Speech.stop();
@@ -193,9 +222,11 @@ export default function Setup() {
       [field]: v.slice(0, field === "source" ? 100 : 200),
     }));
   }
-  async function record() {
+  async function record(quiet = false) {
     try {
       if (status === "Recording") {
+        if (!recording.current) return;
+        recording.current = false;
         const controller = new AbortController();
         request.current = controller;
         mode("Transcribing");
@@ -208,6 +239,12 @@ export default function Setup() {
 
         const file = new File(recorder.uri);
         try {
+          if (!active.current) return;
+          if (controller.signal.aborted) throw new Error("Cancelled.");
+          if (quiet)
+            throw new Error(
+              "I didn’t hear anything. Tap the mic to try again.",
+            );
           const { text } = await api<{ text: string }>(
             "/voice?field=" +
               (numeric
@@ -220,6 +257,10 @@ export default function Setup() {
             "POST",
             controller.signal,
           );
+          if (!active.current || controller.signal.aborted) {
+            mode("");
+            return;
+          }
           const value = voiceAnswer(selected, text, options, numeric);
           if (!value)
             throw new Error(
@@ -227,7 +268,6 @@ export default function Setup() {
                 ? "Please say the amount in digits or type it."
                 : "Please try a shorter answer or enter it manually.",
             );
-          answer(selected, value);
           if (
             selected === "name" &&
             /^(saeed|sayeed|said|sigh|sy|sayed|say)$/i.test(value)
@@ -241,10 +281,10 @@ export default function Setup() {
                   text: value,
                   onPress: () => answer("name", value),
                 },
-                { text: "Edit manually", onPress: () => answer("name", "") },
+                { text: "Edit manually", onPress: () => answer("name", value) },
               ],
             );
-          }
+          } else answer(selected, value);
         } finally {
           request.current = null;
           if (file.exists) file.delete();
@@ -255,15 +295,20 @@ export default function Setup() {
         await Speech.stop();
         if (!(await AudioModule.requestRecordingPermissionsAsync()).granted)
           throw new Error("Allow microphone access or type your answer.");
+        if (!active.current) return;
         await setAudioModeAsync({
           allowsRecording: true,
           playsInSilentMode: true,
         });
         await recorder.prepareToRecordAsync();
+        if (!active.current) return;
         recorder.record();
+        recording.current = true;
         mode("Recording");
       }
     } catch (e) {
+      recording.current = false;
+      if (!active.current) return;
       request.current = null;
       mode("");
       if (!(e instanceof Error && e.message === "Cancelled.")) problem(e);
@@ -465,7 +510,8 @@ export default function Setup() {
       </T>
       <T color={muted}>{section.hint}</T>
       <T color={muted} size={13}>
-        Tap the mic to speak. Hold to hear the question. Voice clips go to Groq.
+        Tap the mic and speak. Pause to finish. Hold to hear the question. Voice
+        clips go to Groq.
       </T>
       {i === 2 ? (
         <>

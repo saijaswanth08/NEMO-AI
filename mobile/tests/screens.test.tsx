@@ -60,6 +60,7 @@ jest.mock("expo-file-system", () => ({
     exists = false;
   },
 }));
+const mockMeter = jest.fn(() => -70);
 jest.mock("expo-audio", () => ({
   RecordingPresets: { HIGH_QUALITY: {} },
   AudioModule: {
@@ -68,6 +69,7 @@ jest.mock("expo-audio", () => ({
   setAudioModeAsync: async () => {},
   useAudioRecorder: () => ({
     uri: "file:///mock.m4a",
+    getStatus: () => ({ metering: mockMeter() }),
     prepareToRecordAsync: async () => {},
     record: jest.fn(),
     stop: async () => {},
@@ -128,6 +130,53 @@ if (process.env.NEMO_PDF_TEST === "1") {
   );
 }
 beforeEach(() => jest.clearAllMocks());
+test("ambiguous Sy waits for spelling choice before updating the name", async () => {
+  const old = mockState.step;
+  const dialog = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  try {
+    mockState.step = 0;
+    jest.mocked(api).mockResolvedValueOnce({ text: "Sy" });
+    render(<Setup />);
+    await act(async () =>
+      fireEvent.press(screen.getByLabelText("Voice for Name")),
+    );
+    await act(async () => press("Done"));
+    expect(screen.queryByDisplayValue("Sy")).toBeNull();
+    const choices = dialog.mock.calls[0][2]!;
+    act(() => choices.find((c) => c.text === "Sai")!.onPress!());
+    expect(screen.getByDisplayValue("Sai")).toBeTruthy();
+  } finally {
+    mockState.step = old;
+    dialog.mockRestore();
+  }
+});
+test("speech followed by quiet fills the name without tapping Done and submits once", async () => {
+  const old = mockState.step;
+  jest.useFakeTimers();
+  try {
+    mockState.step = 0;
+    jest.mocked(api).mockResolvedValueOnce({ text: "Chinni" });
+    render(<Setup />);
+    await act(async () =>
+      fireEvent.press(screen.getByLabelText("Voice for Name")),
+    );
+    act(() => jest.advanceTimersByTime(2000));
+    expect(api).not.toHaveBeenCalled();
+    mockMeter.mockReturnValue(-18);
+    act(() => jest.advanceTimersByTime(700));
+    mockMeter.mockReturnValue(-65);
+    act(() => jest.advanceTimersByTime(1100));
+    expect(api).not.toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTime(400));
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(screen.getByDisplayValue("Chinni")).toBeTruthy();
+    expect(screen.queryByText("Done")).toBeNull();
+  } finally {
+    mockState.step = old;
+    mockMeter.mockReturnValue(-70);
+    jest.useRealTimers();
+  }
+});
 test("one tap records and fills only Chinni with no technical status text", async () => {
   const old = mockState.step;
   try {
