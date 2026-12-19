@@ -47,7 +47,10 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type") || "", /text\/html/);
     const html = await response.text();
-    assert.equal(html.includes('name="google-site-verification"'), path === "/");
+    assert.equal(
+      html.includes('name="google-site-verification"'),
+      path === "/",
+    );
     assert.match(html, /href="\/privacy"/);
     assert.match(html, /href="\/terms"/);
     assert.match(html, /mailto:/);
@@ -78,7 +81,14 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
   }
   const credentials = { email: "one@example.org", password: "test-only-123" };
   await request("/health", 200);
-  for (const file of ["Nemo-bank.pdf", "Nemo-loan.pdf"]) {
+  for (const file of [
+    "Nemo-bank.pdf",
+    "Nemo-loan.pdf",
+    ...Array.from(
+      { length: 20 },
+      (_, i) => "loan-" + String(i + 1).padStart(2, "0") + ".pdf",
+    ),
+  ]) {
     const response = await fetch(base + "/samples/" + file);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "application/pdf");

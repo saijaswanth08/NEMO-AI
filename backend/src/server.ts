@@ -31,13 +31,24 @@ app.post(
 );
 app.put("/me", express.json({ limit: "2mb" }));
 app.use(publicPages);
-// Only the two fictional fixtures are public downloads. Never serve user uploads.
-for (const file of ["Nemo-bank.pdf", "Nemo-loan.pdf"]) {
+// Only explicitly named synthetic fixtures are public. Never serve user uploads.
+const loans = Array.from(
+  { length: 20 },
+  (_, i) => "loan-" + String(i + 1).padStart(2, "0") + ".pdf",
+);
+for (const file of ["Nemo-bank.pdf", "Nemo-loan.pdf", ...loans, "loans.zip"]) {
   const path = fileURLToPath(new URL(file, import.meta.url));
   app.get("/samples/" + file, (_, res) => {
     res.download(path, file);
   });
 }
+app.get("/samples/loans", (_, res) => {
+  res
+    .type("html")
+    .send(
+      `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nemo loan samples</title><body><h1>Nemo loan samples</h1><p>Fictional data for testing. Use a test account.</p><p><a href="/samples/loans.zip">Download all 20 PDFs (ZIP)</a></p>${loans.map((file) => '<p><a href="/samples/' + file + '">' + file + "</a></p>").join("")}</body></html>`,
+    );
+});
 app.get("/health", async (_, r) => {
   await db.get("SELECT 1");
   r.json({ ok: true });
