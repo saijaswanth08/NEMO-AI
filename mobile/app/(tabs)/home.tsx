@@ -45,14 +45,14 @@ function Dashboard({ info }: { info: ReturnType<typeof imports> }) {
     <Page>
       <View style={row}>
         <View style={{ flex: 1, gap: 5 }}>
-          <Label>
-            {all
-              ? "All dates"
-              : today.toLocaleDateString("en-IN", {
-                  month: "long",
-                  year: "numeric",
-                })}
-          </Label>
+          {!all && (
+            <Label>
+              {today.toLocaleDateString("en-IN", {
+                month: "long",
+                year: "numeric",
+              })}
+            </Label>
+          )}
           <T size={28} bold>
             Hi, {s.profile.name}
           </T>
@@ -156,15 +156,7 @@ function Dashboard({ info }: { info: ReturnType<typeof imports> }) {
           );
         })}
       <View style={wrap}>
-        {!!s.loans?.length && (
-          <Btn
-            soft
-            title={"Saved loans · " + s.loans.length}
-            on={() => router.push("/loans")}
-          />
-        )}
         <Btn title="+ Add entry" on={() => router.push("/entry")} />
-        <Btn soft title="Ask Nemo  ↗" on={() => router.push("/chat")} />
       </View>
       <Card>
         <Label>From Nemo</Label>

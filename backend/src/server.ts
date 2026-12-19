@@ -137,7 +137,7 @@ app.post("/google", googleLimit, async (req, res) => {
 app.use(async (req, res, next) => {
   const id = digest(req.headers.authorization?.replace(/^Bearer /, "") || "");
   const user = await db.get(
-    "SELECT email,state,rev FROM nemo_private.sessions JOIN nemo_private.users USING(email) WHERE id=$1 AND expires>$2",
+    "SELECT email,state,rev,google_sub IS NOT NULL AS linked FROM nemo_private.sessions JOIN nemo_private.users USING(email) WHERE id=$1 AND expires>$2",
     id,
     Date.now(),
   );
@@ -145,14 +145,15 @@ app.use(async (req, res, next) => {
   res.locals = {
     id,
     email: user.email,
+    googleLinked: Boolean(user.linked),
     state: JSON.parse(String(user.state)),
     rev: user.rev,
   };
   next();
 });
 app.get("/me", (_, res) => {
-  const { email, state, rev } = res.locals;
-  res.json({ email, state, rev });
+  const { email, state, rev, googleLinked } = res.locals;
+  res.json({ email, state, rev, googleLinked });
 });
 app.post("/google/link", googleLimit, async (req, res) => {
   const { email, sub } = await verifyGoogle(

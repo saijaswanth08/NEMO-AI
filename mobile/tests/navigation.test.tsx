@@ -10,8 +10,8 @@ import Tabs from "../app/(tabs)/_layout";
 import Home from "../app/(tabs)/home";
 import Ledger from "../app/(tabs)/ledger";
 import Plan from "../app/(tabs)/plan";
-import Chat from "../app/(tabs)/chat";
-import Settings from "../app/(tabs)/settings";
+import Chat from "../app/chat";
+import Settings from "../app/settings";
 import Entry from "../app/entry";
 import History from "../app/history";
 jest.mock("../src/store", () => ({
@@ -35,8 +35,8 @@ test("Expo Router switches tabs, opens a form, goes back and opens chat history"
       "(tabs)/home": Home,
       "(tabs)/ledger": Ledger,
       "(tabs)/plan": Plan,
-      "(tabs)/chat": Chat,
-      "(tabs)/settings": Settings,
+      chat: Chat,
+      settings: Settings,
       entry: Entry,
       history: History,
     },
@@ -46,8 +46,19 @@ test("Expo Router switches tabs, opens a form, goes back and opens chat history"
   fireEvent.press(screen.getByText("+ Add entry"));
   expect(routes.getPathname()).toBe("/entry");
   testRouter.back("/home");
-  for (const path of ["/ledger", "/plan", "/settings", "/chat"])
-    testRouter.navigate(path);
+  for (const path of ["/ledger", "/plan"]) testRouter.navigate(path);
+  expect(screen.queryByText("Settings")).toBeNull();
+  fireEvent.press(screen.getByLabelText("Open Nemo menu"));
+  fireEvent.press(screen.getByLabelText("Dismiss menu"));
+  expect(screen.queryByText("Ask Nemo")).toBeNull();
+  expect(routes.getPathname()).toBe("/plan");
+  fireEvent.press(screen.getByLabelText("Open Nemo menu"));
+  fireEvent.press(screen.getByText("Settings"));
+  expect(routes.getPathname()).toBe("/settings");
+  testRouter.back("/plan");
+  fireEvent.press(screen.getByLabelText("Open Nemo menu"));
+  fireEvent.press(screen.getByText("Ask Nemo"));
+  expect(routes.getPathname()).toBe("/chat");
   fireEvent.press(screen.getByText("History  ↗"));
   expect(routes.getPathname()).toBe("/history");
 });

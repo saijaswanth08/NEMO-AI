@@ -512,7 +512,7 @@ export default function Setup() {
       <T color={muted}>{section.hint}</T>
       <T color={muted} size={13}>
         Tap the mic and speak. Pause to finish. Hold to hear the question. Voice
-        clips go to Groq.
+        clips are processed by an external AI service.
       </T>
       {i === 2 ? (
         <>

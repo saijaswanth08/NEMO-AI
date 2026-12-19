@@ -250,7 +250,7 @@ export default function Statement() {
           if (!tagged.length)
             return Alert.alert(
               "Loan saved",
-              "Open Saved loans on Home. No additional payments were recorded.",
+              "Open Saved loans in Settings. No additional payments were recorded.",
             );
           Alert.alert(
             "Import successful",
@@ -330,8 +330,9 @@ export default function Statement() {
           {!review && !status && (
             <T color={muted}>
               Choose an unlocked text PDF up to 6 MB and 30 pages. Reading
-              happens on this phone. Only generic merchant terms go to Groq for
-              suggestions. Confirmed rows save to your account.
+              happens on this phone. Only generic merchant terms go to an
+              external AI service for suggestions. Confirmed rows save to your
+              account.
             </T>
           )}
           {!status && (

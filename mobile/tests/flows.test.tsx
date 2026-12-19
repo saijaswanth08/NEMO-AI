@@ -36,11 +36,13 @@ test("welcome switches to registration and rejects short passwords", () => {
     true,
   );
 });
-test("dashboard actions route to entry, AI and import", () => {
+test("dashboard actions route to entry and import", () => {
   render(<Home />);
+  expect(screen.queryByText("All dates")).toBeNull();
+  expect(screen.queryByText(/Ask Nemo/)).toBeNull();
+  expect(screen.queryByText(/Saved loans/)).toBeNull();
   for (const [label, route] of [
     ["+ Add entry", "/entry"],
-    ["Ask Nemo  ↗", "/chat"],
     ["Review a statement", "/statement"],
   ]) {
     fireEvent.press(screen.getByText(label));
@@ -104,6 +106,8 @@ test.each(["Create my account", "Sign in"])(
 );
 test("Google can be selected without entering a password", () => {
   render(<Welcome />);
+  expect(screen.queryByText("Continue with Google")).toBeNull();
+  fireEvent.press(screen.getByText("Sign in"));
   fireEvent.press(screen.getByText("Continue with Google"));
   expect(mockGoogle).toHaveBeenCalledTimes(1);
 });

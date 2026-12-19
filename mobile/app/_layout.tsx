@@ -19,6 +19,8 @@ function Routes() {
       <Stack.Protected guard={!!token}>
         <Stack.Protected guard={s.ready}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="chat" />
+          <Stack.Screen name="settings" />
           <Stack.Screen name="entry" />
           <Stack.Screen name="history" />
           <Stack.Screen name="loans" />

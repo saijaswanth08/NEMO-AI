@@ -1,9 +1,9 @@
-import { NemoLoader } from "../../src/NemoLoader";
+import { NemoLoader } from "../src/NemoLoader";
 import { useEffect, useRef, useState } from "react";
 import { View, Alert } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
-import { useNemo } from "../../src/store";
+import { useNemo } from "../src/store";
 import {
   Page,
   T,
@@ -15,9 +15,9 @@ import {
   muted,
   bg,
   row,
-} from "../../src/ui";
-import { day, type Msg } from "../../src/finance";
-import { api } from "../../src/api";
+} from "../src/ui";
+import { day, type Msg } from "../src/finance";
+import { api } from "../src/api";
 type Reply = { answer: string; field: string; value: string };
 export default function Chat() {
   const { s, update, token } = useNemo();
@@ -85,6 +85,7 @@ export default function Chat() {
   }
   return (
     <Page
+      back
       bottom
       footer={
         <View style={{ gap: 8, padding: 14, backgroundColor: bg }}>

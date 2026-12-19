@@ -24,12 +24,13 @@ import Home from "../app/(tabs)/home";
 import Loans from "../app/loans";
 import { Alert, View } from "react-native";
 import { day } from "../src/finance";
-import Chat from "../app/(tabs)/chat";
-import Settings from "../app/(tabs)/settings";
+import Chat from "../app/chat";
+import Settings from "../app/settings";
 import History from "../app/history";
 import Entry from "../app/entry";
 import Statement from "../app/statement";
 const mockUpdate = jest.fn();
+let mockLinked: boolean | undefined;
 const mockState = {
   ...initial,
   profile: { name: "Sam", pay: "50000" },
@@ -40,6 +41,8 @@ jest.mock("../src/store", () => ({
     require("react-native").Alert.alert("Nemo", error.message),
   useNemo: () => ({
     s: mockState,
+    googleEnabled: true,
+    googleLinked: mockLinked,
     update: mockUpdate,
     email: "test@example.org",
   }),
@@ -359,6 +362,19 @@ test("new chat opens with a separate id", () => {
     pathname: "/chat",
     params: { id: expect.stringMatching(/^new-id-/) },
   });
+});
+test("settings shows Google linking only for unlinked accounts and opens loans", () => {
+  const view = render(<Settings />);
+  expect(screen.queryByText("Connect Google")).toBeNull();
+  mockLinked = false;
+  view.rerender(<Settings />);
+  expect(screen.getByText("Connect Google")).toBeTruthy();
+  mockLinked = true;
+  view.rerender(<Settings />);
+  expect(screen.queryByText("Connect Google")).toBeNull();
+  press("Saved loans");
+  expect(router.push).toHaveBeenCalledWith("/loans");
+  mockLinked = undefined;
 });
 test("settings opens profile editor", () => {
   render(<Settings />);

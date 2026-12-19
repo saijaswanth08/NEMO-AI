@@ -265,11 +265,14 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
   payload.email_verified = true;
   const google = await request("/google", 200, "", data);
   assert.equal((await request("/me", 200, google.token)).email, payload.email);
+  assert.equal((await request("/me", 200, google.token)).googleLinked, true);
   await request("/google/link", 403, token, data);
   await request("/me", 200, google.token, undefined, "DELETE");
   payload = { ...payload, sub: "existing", email: credentials.email };
   await request("/google", 409, "", data);
+  assert.equal((await request("/me", 200, token)).googleLinked, false);
   await request("/google/link", 200, token, data);
+  assert.equal((await request("/me", 200, token)).googleLinked, true);
   const linked = await request("/google", 200, "", data);
   assert.deepEqual((await request("/me", 200, linked.token)).state, state);
   payload.aud = "wrong";
@@ -287,6 +290,7 @@ test("API lifecycle with isolated database and no upstream key", async (t) => {
   await request("/me", 401, token);
   const fresh = await request("/login", 200, "", credentials);
   assert.deepEqual((await request("/me", 200, fresh.token)).state, state);
+  assert.equal((await request("/me", 200, fresh.token)).googleLinked, true);
   await request(
     "/me",
     200,

@@ -1,6 +1,4 @@
 import { NemoLoader } from "./NemoLoader";
-import savingImage from "../assets/nemo0.png";
-import waveImage from "../assets/nemo1.png";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
@@ -14,15 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, {
-  FadeInDown,
-  useSharedValue,
-  useAnimatedStyle,
-  withRepeat,
-  withTiming,
-  cancelAnimation,
-  ReduceMotion,
-} from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { ChevronLeft } from "lucide-react-native";
 import { router } from "expo-router";
@@ -213,59 +203,7 @@ export function Bar({ ratio }: { ratio: number }) {
     </View>
   );
 }
-export function Nemo({
-  size = 72,
-  saving = false,
-}: {
-  size?: number;
-  saving?: boolean;
-}) {
-  const [peek, pose] = useState(false);
-  const y = useSharedValue(0);
-  useEffect(() => {
-    y.value = withRepeat(
-      withTiming(-5, {
-        duration: 1650,
-        reduceMotion: ReduceMotion.System,
-      }),
-      -1,
-      true,
-    );
-    return () => cancelAnimation(y);
-  }, [y]);
-  const motion = useAnimatedStyle(() => ({
-    transform: [{ translateY: y.value }, { rotate: y.value * 0.4 + "deg" }],
-  }));
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Change Nemo pose"
-      onPress={() => {
-        pose(!peek);
-        void Haptics.selectionAsync().catch(() => {});
-      }}
-    >
-      <Animated.Image
-        accessible
-        accessibilityLabel={
-          saving !== peek ? "Nemo holding savings" : "Nemo waving"
-        }
-        source={saving !== peek ? savingImage : waveImage}
-        resizeMode="cover"
-        style={[
-          {
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            borderWidth: 3,
-            borderColor: "#60cfb9",
-          },
-          motion,
-        ]}
-      />
-    </Pressable>
-  );
-}
+export { Nemo } from "./Nemo";
 export function Page({
   children,
   back = false,

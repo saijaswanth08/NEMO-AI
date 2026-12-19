@@ -16,7 +16,12 @@ import { initial, type State } from "./finance";
 import { chooseGoogle } from "./google";
 import { checkLimit, sync } from "./reminders";
 import { Page, T, Btn, ConnectionStatus } from "./ui";
-type Workspace = { state: State; email: string; rev: number };
+type Workspace = {
+  googleLinked?: boolean;
+  state: State;
+  email: string;
+  rev: number;
+};
 export function problem(e: unknown) {
   Alert.alert("Nemo", e instanceof Error ? e.message : "Please try again.");
 }
@@ -181,6 +186,7 @@ function useSession() {
     restore,
     clear,
     googleEnabled: !!googleClient,
+    googleLinked: w.googleLinked,
     googleLogin: () =>
       work(
         async () => {
@@ -188,6 +194,8 @@ function useSession() {
           if (!idToken) return;
           if (token) {
             await api("/google/link", token, { idToken });
+            latest.current = { ...latest.current, googleLinked: true };
+            set(latest.current);
             Alert.alert(
               "Google connected",
               "Next time, choose Continue with Google.",
@@ -213,7 +221,12 @@ function useSession() {
           await load(
             auth.token,
             signup
-              ? { email: email.trim().toLowerCase(), state: initial, rev: 0 }
+              ? {
+                  googleLinked: false,
+                  email: email.trim().toLowerCase(),
+                  state: initial,
+                  rev: 0,
+                }
               : undefined,
           );
         },

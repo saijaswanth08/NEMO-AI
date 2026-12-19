@@ -30,11 +30,12 @@ test("Google opens on first launch even when Render has not answered", async () 
         <Welcome />
       </Provider>,
     );
+    fireEvent.press(await screen.findByText("Sign in"));
     const button = await screen.findByText("Continue with Google");
     expect(api).toHaveBeenCalledWith("/google/config");
     await act(async () => fireEvent.press(button));
     expect(chooseGoogle).toHaveBeenCalledWith(id);
-    fireEvent.press(screen.getByText("Sign in"));
+
     expect(screen.getByText("Continue with Google")).toBeTruthy();
     fireEvent.press(screen.getByText("Create a new account"));
     expect(screen.getByText("Continue with Google")).toBeTruthy();

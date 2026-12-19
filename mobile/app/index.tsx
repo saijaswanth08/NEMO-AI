@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
 import { Eye, EyeOff } from "lucide-react-native";
-import { Page, Nemo, T, Label, Btn, Field, muted, mint } from "../src/ui";
+import { Page, T, Label, Btn, Field, muted, mint } from "../src/ui";
 import { useNemo } from "../src/store";
 export default function Welcome() {
   const [mode, set] = useState("welcome"),
@@ -31,10 +31,10 @@ export default function Welcome() {
     <Page>
       <View style={{ alignItems: "center", gap: 18, marginVertical: 25 }}>
         <Label>N E M O / A I</Label>
-        <Nemo size={mode === "welcome" ? 204 : 105} />
       </View>
       {mode === "welcome" ? (
         <>
+          <View style={{ flex: 1 }} />
           <T size={40} bold>
             Make every rupee feel accounted for.
           </T>
@@ -43,7 +43,6 @@ export default function Welcome() {
             ask about the numbers anytime.
           </T>
           <View style={{ flex: 1 }} />
-          {google}
           <Btn title="Create my account" on={() => set("signup")} />
           <Btn soft title="Sign in" on={() => set("login")} />
         </>
@@ -52,7 +51,6 @@ export default function Welcome() {
           <T size={31} bold>
             {signup ? "Let’s get started" : "Welcome back"}
           </T>
-          {google}
           <Field
             label="Email"
             keyboardType="email-address"
@@ -101,6 +99,24 @@ export default function Welcome() {
             disabled={!email.trim() || password.length < 8}
             on={() => login(email.trim(), password, signup)}
           />
+          {google && (
+            <>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 14 }}
+              >
+                <View
+                  style={{ height: 1, backgroundColor: "#30414a", flex: 1 }}
+                />
+                <T size={13} color={muted}>
+                  or
+                </T>
+                <View
+                  style={{ height: 1, backgroundColor: "#30414a", flex: 1 }}
+                />
+              </View>
+              {google}
+            </>
+          )}
           <Btn
             soft
             title={
@@ -109,9 +125,8 @@ export default function Welcome() {
             on={() => switchMode(signup ? "login" : "signup")}
           />
           <T color={muted} size={13}>
-            Your profile and transactions are stored on the Nemo server. Chat
-            sends financial context to Groq. Voice answers use Groq
-            transcription. Use sample data for this prototype.
+            Nemo saves your financial activity to your account. Voice and chat
+            use external AI services. Use sample data while testing.
           </T>
         </>
       )}
