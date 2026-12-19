@@ -51,10 +51,27 @@ jest.mock("expo-crypto", () => {
   return { randomUUID: () => "new-id-" + ++next };
 });
 jest.mock("expo-haptics", () => ({ selectionAsync: async () => {} }));
-jest.mock("expo-speech", () => ({ stop: jest.fn(), speak: jest.fn() }));
+jest.mock("expo-speech", () => ({
+  stop: jest.fn(async () => {}),
+  speak: jest.fn(),
+}));
+jest.mock("expo-file-system", () => ({
+  File: class {
+    exists = false;
+  },
+}));
 jest.mock("expo-audio", () => ({
   RecordingPresets: { HIGH_QUALITY: {} },
-  useAudioRecorder: () => ({}),
+  AudioModule: {
+    requestRecordingPermissionsAsync: async () => ({ granted: true }),
+  },
+  setAudioModeAsync: async () => {},
+  useAudioRecorder: () => ({
+    uri: "file:///mock.m4a",
+    prepareToRecordAsync: async () => {},
+    record: jest.fn(),
+    stop: async () => {},
+  }),
 }));
 jest.mock("../src/api", () => ({ api: jest.fn(), warmServer: jest.fn() }));
 jest.mock("../src/reminders", () => ({
@@ -111,6 +128,35 @@ if (process.env.NEMO_PDF_TEST === "1") {
   );
 }
 beforeEach(() => jest.clearAllMocks());
+test("one tap records and fills only Chinni with no technical status text", async () => {
+  const old = mockState.step;
+  try {
+    mockState.step = 0;
+    let finish!: (value: { text: string }) => void;
+    jest.mocked(api).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    render(<Setup />);
+    await act(async () =>
+      fireEvent.press(screen.getByLabelText("Voice for Name")),
+    );
+    expect(screen.getByText(/Listening/)).toBeTruthy();
+    await act(async () => press("Done"));
+    expect(screen.getByText("One moment…")).toBeTruthy();
+    expect(
+      screen.queryByText(/transcrib|transcription|convert|Speak now/i),
+    ).toBeNull();
+    await act(async () => finish({ text: "My name was Chinni" }));
+    expect(screen.getByDisplayValue("Chinni")).toBeTruthy();
+    expect(screen.queryByText("Done")).toBeNull();
+    press("Continue");
+    expect(mockUpdate.mock.calls[0][0].profile.name).toBe("Chinni");
+  } finally {
+    mockState.step = old;
+  }
+});
 test("four sections keep voice, save expenses and offer PDF only at the end", () => {
   mockState.step = 0;
   try {
@@ -124,8 +170,7 @@ test("four sections keep voice, save expenses and offer PDF only at the end", ()
     advance();
     expect(screen.getByText(/Income \/ 2 of 4/)).toBeTruthy();
     press("Weekly");
-    fireEvent.press(screen.getByLabelText("Voice for ₹ per payment"));
-    expect(screen.getByText("Speak now")).toBeTruthy();
+    expect(screen.getByLabelText("Voice for ₹ per payment")).toBeTruthy();
     advance();
     expect(screen.getByText(/Expenses \/ 3 of 4/)).toBeTruthy();
     expect(screen.queryByText("Choose a PDF")).toBeNull();

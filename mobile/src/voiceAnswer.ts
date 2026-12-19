@@ -14,11 +14,11 @@ export function voiceAnswer(
   if (field === "name") {
     const name = clean
       .replace(
-        /^(?:(?:hi|hello|hey)(?: nemo)?[,.!]?\s+)?(?:my (?:full |first )?name(?: is|['’]s)|i am|i['’]m|this is|(?:you can |please )?call me|it's|it is|myself)\b[\s:,.!-]*/i,
+        /^(?:(?:hi|hello|hey)(?: nemo)?[,.!]?\s+)?(?:my (?:full |first |preferred |nick)?name(?: (?:is|was|would be)|['’]s)?|i am|i['’]m|this is|(?:you can |please )?call me|i go by|people call me|it's|it is|myself)\b[\s:,.!-]*/i,
         "",
       )
       .split(
-        /\s+(?:and (?:i\b|my\b)|from\b|here\b|please\b|thank you\b)|[,!;]/i,
+        /\s+(?:and (?:i\b|my\b)|from\b|here\b|please\b|thank you\b)|[,!;]|\.\s+(?=I\b|My\b|Thank\b)/i,
       )[0]
       .trim();
     if (/^s[. -]*a[. -]*i$/i.test(name)) return "Sai";

@@ -1,6 +1,11 @@
 import { voiceAnswer } from "../src/voiceAnswer";
 test.each([
   ["My name is Sai.", "Sai"],
+  ["My name was Chinni", "Chinni"],
+  ["Hello Nemo, my name was Chinni.", "Chinni"],
+  ["My name was", ""],
+  ["My nickname is Chinni. I am a student.", "Chinni"],
+  ["I go by Chinni", "Chinni"],
   ["S A I", "Sai"],
   ["Hey Nemo, my name is Sai and I am a student.", "Sai"],
   ["I'm Saeed", "Saeed"],

@@ -1,6 +1,6 @@
 import { NemoLoader } from "../src/NemoLoader";
 import { useState, useEffect, useRef } from "react";
-import { View, Alert, Pressable } from "react-native";
+import { View, Alert, Pressable, Keyboard } from "react-native";
 import { router } from "expo-router";
 import {
   useAudioRecorder,
@@ -168,21 +168,19 @@ export default function Setup() {
     [expanded, expand] = useState<string[]>(() =>
       groups.filter((g) => !!s.profile[g]),
     ),
-    [voice, toggle] = useState(false),
     [status, mode] = useState("");
   const section = sections[i];
   const fields = pages[i];
-  const [, q, selected, , ...options] =
+  const [, , selected, , ...options] =
     fields.find((f) => f[2] === key) ?? fields[0];
   const numeric = fields.some((f) => f[2] === selected && f[3].includes("₹"));
   const recorder = useAudioRecorder(speechPreset);
   const request = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (voice) Speech.speak(q, { language: "en-IN" });
     return () => {
       void Speech.stop();
     };
-  }, [q, voice]);
+  }, [i]);
   useEffect(
     () => () => {
       request.current?.abort();
@@ -301,7 +299,6 @@ export default function Setup() {
   function go(next: number) {
     if (!validate()) return;
     update({ profile: p, step: sections[next].start }, () => {
-      toggle(false);
       focus("");
       set(next);
     });
@@ -351,7 +348,8 @@ export default function Setup() {
   }
   function input([, question, field, title, ...choices]: string[]) {
     const amount = title.includes("₹");
-    const speaking = voice && selected === field;
+    const speaking = !!status && selected === field;
+    const listening = speaking && status === "Recording";
     return (
       <View key={field} style={{ gap: 8 }}>
         <Field
@@ -371,15 +369,33 @@ export default function Setup() {
           trailing={
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={"Voice for " + title}
-              disabled={!!status}
-              onPress={() => {
-                focus(field);
-                toggle(!speaking);
+              accessibilityLabel={
+                listening ? "Done recording" : "Voice for " + title
+              }
+              accessibilityHint="Tap to speak, hold to hear the question"
+              disabled={!!status && !listening}
+              onLongPress={() => {
+                if (!status)
+                  void Speech.stop().then(() =>
+                    Speech.speak(question, { language: "en-IN" }),
+                  );
               }}
-              style={{ padding: 13 }}
+              onPress={() => {
+                Keyboard.dismiss();
+                focus(field);
+                void record();
+              }}
+              style={{
+                padding: 12,
+                borderRadius: 24,
+                backgroundColor: listening ? mint : "transparent",
+              }}
             >
-              <Mic color={speaking ? mint : muted} size={21} />
+              {listening ? (
+                <Square size={20} color="#102722" fill="#102722" />
+              ) : (
+                <Mic color={status ? muted : mint} size={21} />
+              )}
             </Pressable>
           }
         />
@@ -393,36 +409,41 @@ export default function Setup() {
           </View>
         )}
         {speaking && (
-          <View style={{ gap: 9 }}>
-            <T color={muted} size={13}>
-              {question} Audio goes to Groq for transcription. Check the answer
-              before continuing.
-            </T>
-            {(status === "Opening mic" || status === "Transcribing") && (
-              <NemoLoader
-                compact
-                label={
-                  status === "Transcribing"
-                    ? "Transcribing your answer…"
-                    : "Opening microphone…"
-                }
-              />
+          <View
+            style={{
+              ...row,
+              justifyContent: "space-between",
+              backgroundColor: "#112724",
+              borderRadius: 18,
+              paddingHorizontal: 16,
+              paddingVertical: 8,
+            }}
+          >
+            {listening ? (
+              <>
+                <T color={mint}>● Listening…</T>
+                <Pressable
+                  accessibilityRole="button"
+                  style={{ padding: 10 }}
+                  onPress={() => void record()}
+                >
+                  <T bold color={mint}>
+                    Done
+                  </T>
+                </Pressable>
+              </>
+            ) : (
+              <NemoLoader compact label="One moment…" />
             )}
-            <Btn
-              soft
-              icon={status ? <Square color={mint} /> : <Mic color={mint} />}
-              title={
-                status === "Transcribing"
-                  ? "Cancel"
-                  : status === "Recording"
-                    ? "Stop and transcribe"
-                    : status || "Speak now"
-              }
-              disabled={status === "Opening mic"}
-              on={() =>
-                status === "Transcribing" ? request.current?.abort() : record()
-              }
-            />
+            {status === "Transcribing" && (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={10}
+                onPress={() => request.current?.abort()}
+              >
+                <T color={mint}>Cancel</T>
+              </Pressable>
+            )}
           </View>
         )}
       </View>
@@ -443,6 +464,9 @@ export default function Setup() {
         {section.intro}
       </T>
       <T color={muted}>{section.hint}</T>
+      <T color={muted} size={13}>
+        Tap the mic to speak. Hold to hear the question. Voice clips go to Groq.
+      </T>
       {i === 2 ? (
         <>
           <View style={wrap}>
@@ -460,13 +484,11 @@ export default function Setup() {
                           onPress: () => {
                             answer(field, "");
                             expand((x) => x.filter((v) => v !== field));
-                            if (key === field) toggle(false);
                           },
                         },
                       ],
                     );
                   expand((x) => x.filter((v) => v !== field));
-                  if (key === field) toggle(false);
                 } else expand((x) => [...x, field]);
               }),
             )}
