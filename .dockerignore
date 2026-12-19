@@ -9,5 +9,6 @@
 !mobile/
 !mobile/src/
 !mobile/src/finance.ts
+!mobile/src/spokenAmount.ts
 !mobile/assets/
 !mobile/assets/nemo1.png

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { onboardingField, checkedAnswer, instruction } from "./onboarding.ts";
 import { report, groups, type State } from "../../mobile/src/finance.ts";
 export class Failure extends Error {
   constructor(
@@ -101,6 +102,7 @@ async function extractName(transcript: string, signal: AbortSignal) {
   );
 }
 export async function listen(audio: Buffer, signal: AbortSignal, field = "") {
+  const spec = onboardingField(field);
   const data = new FormData();
   data.set(
     "file",
@@ -117,8 +119,10 @@ export async function listen(audio: Buffer, signal: AbortSignal, field = "") {
     "prompt",
     field === "name"
       ? "Indian English. Personal names, nicknames and full names."
-      : field === "age"
-        ? "I am 24 years old. My age is 30."
+      : spec
+        ? spec.kind === "money"
+          ? "Indian rupee amounts in digits with lakh and crore units."
+          : "Indian English. Short personal and financial answers."
         : field === "text"
           ? "I am a student. I work as a software engineer. I get paid monthly."
           : "Amounts in Indian rupees, written with digits. 15000, 3200, 500.",
@@ -129,6 +133,47 @@ export async function listen(audio: Buffer, signal: AbortSignal, field = "") {
     .min(1)
     .max(500)
     .parse((await groq("audio/transcriptions", data, signal)).text);
+  if (spec) {
+    const result = await groq(
+      "chat/completions",
+      JSON.stringify({
+        model: "openai/gpt-oss-120b",
+        reasoning_effort: "low",
+        max_completion_tokens: 800,
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "onboarding_answer",
+            strict: true,
+            schema: {
+              type: "object",
+              additionalProperties: false,
+              required: ["answer", "evidence"],
+              properties: {
+                answer: { type: "string" },
+                evidence: { type: "string" },
+              },
+            },
+          },
+        },
+        messages: [
+          { role: "system", content: instruction(spec) },
+          { role: "user", content: JSON.stringify({ transcript: text }) },
+        ],
+      }),
+      signal,
+    );
+    const parsed = z
+      .object({ answer: z.string(), evidence: z.string() })
+      .parse(JSON.parse(result.choices[0].message.content));
+    const value = checkedAnswer(field, text, parsed.answer, parsed.evidence);
+    if (!value)
+      throw new Failure(
+        422,
+        "I couldn’t pick out one clear answer. Please try again or type it.",
+      );
+    return { text: value, filtered: true };
+  }
   if (field !== "name") return { text };
   if (/^s[. -]*a[. -]*i[.!]?$/i.test(text)) return { text: "Sai" };
   let name = "";

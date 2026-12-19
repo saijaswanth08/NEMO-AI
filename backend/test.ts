@@ -4,6 +4,59 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { initial, report, validDate } from "../mobile/src/finance.ts";
 import { extract } from "./src/statement.ts";
+import { checkedAnswer, onboardingField } from "./src/onboarding.ts";
+import { groups } from "../mobile/src/finance.ts";
+test("onboarding extracts only supported values from the current answer", () => {
+  for (const field of [
+    "age",
+    "occupation",
+    "employment",
+    "pay",
+    "source",
+    "frequency",
+    "extra",
+    "debt",
+    "repayment",
+    "savings",
+    "commitments",
+    "challenge",
+    "goal",
+    ...groups.filter((g) => g !== "Debt repayment"),
+  ])
+    assert.ok(onboardingField(field), field);
+  const text = "I earn 50,000 monthly and pay 12,000 for rent";
+  assert.equal(checkedAnswer("Housing", text, "12000", "12,000"), "12000");
+  assert.equal(checkedAnswer("pay", text, "50000", "50,000"), "50000");
+  assert.equal(checkedAnswer("pay", text, "500", "50,000"), "");
+  assert.equal(checkedAnswer("debt", "No debt", "0", "No debt"), "0");
+  assert.equal(checkedAnswer("savings", "saved 2 lakh", "2", "2"), "");
+  assert.equal(
+    checkedAnswer("savings", "saved 2 lakh", "200000", "2 lakh"),
+    "200000",
+  );
+  assert.equal(checkedAnswer("pay", "My salary is 50,000", "50", "50"), "");
+  assert.equal(
+    checkedAnswer("frequency", "every 2 weeks", "Fortnightly", "every 2 weeks"),
+    "Fortnightly",
+  );
+  assert.equal(
+    checkedAnswer("frequency", "sometimes", "Daily", "sometimes"),
+    "",
+  );
+  assert.equal(
+    checkedAnswer("age", "I'm 22 and my dad is 50", "22", "22"),
+    "22",
+  );
+  assert.equal(checkedAnswer("age", "I am 22", "42", "22"), "");
+  assert.equal(
+    checkedAnswer("occupation", "I'm a designer", "designer", "designer"),
+    "designer",
+  );
+  assert.equal(
+    checkedAnswer("extra", "tutoring 500", "tutoring 5000", "tutoring 500"),
+    "",
+  );
+});
 import { checkedName } from "./src/ai.ts";
 test("voice names must occur in the original answer and exclude sentence text", () => {
   assert.equal(
