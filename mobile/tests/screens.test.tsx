@@ -350,6 +350,44 @@ test("PDF picker cancellation leaves the import form available", async () => {
   });
   expect(screen.getByText("Select PDF")).toBeTruthy();
 });
+test("chat refreshes market data and offers an AI explanation", async () => {
+  const prior = global.fetch;
+  const fetcher = jest.fn(async () => ({
+    ok: true,
+    text: async () =>
+      JSON.stringify({
+        rate: 91,
+        date: new Date().toISOString().slice(0, 10),
+        base: "USD",
+        quote: "INR",
+      }),
+  }));
+  global.fetch = fetcher as any;
+  const old = mockState.threads;
+  try {
+    const page = render(<Chat />);
+    await act(async () => press("USD/INR"));
+    expect(api).not.toHaveBeenCalled();
+    mockState.threads = mockUpdate.mock.calls[0][0].threads;
+    page.rerender(<Chat />);
+    expect(screen.getByText(/₹91 per USD/)).toBeTruthy();
+    expect(screen.getByRole("link")).toBeTruthy();
+    await act(async () => press("Refresh data"));
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    jest
+      .mocked(api)
+      .mockResolvedValueOnce({
+        answer: "Check your budget",
+        field: "none",
+        value: "",
+      });
+    await act(async () => press("Explain for my budget"));
+    expect(api).toHaveBeenCalledTimes(1);
+  } finally {
+    global.fetch = prior;
+    mockState.threads = old;
+  }
+});
 test("chat opens history", () => {
   render(<Chat />);
   press("History  ↗");
