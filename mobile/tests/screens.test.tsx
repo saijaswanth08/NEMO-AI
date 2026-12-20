@@ -374,17 +374,36 @@ test("chat refreshes market data and offers an AI explanation", async () => {
     expect(screen.getByRole("link")).toBeTruthy();
     await act(async () => press("Refresh data"));
     expect(fetcher).toHaveBeenCalledTimes(2);
-    jest
-      .mocked(api)
-      .mockResolvedValueOnce({
-        answer: "Check your budget",
-        field: "none",
-        value: "",
-      });
+    jest.mocked(api).mockResolvedValueOnce({
+      answer: "Check your budget",
+      field: "none",
+      value: "",
+    });
     await act(async () => press("Explain for my budget"));
     expect(api).toHaveBeenCalledTimes(1);
   } finally {
     global.fetch = prior;
+    mockState.threads = old;
+  }
+});
+test("money check falls back safely and what-if preview makes no updates", async () => {
+  const old = mockState.threads;
+  try {
+    jest.mocked(api).mockRejectedValueOnce(Error("Unavailable"));
+    const page = render(<Chat />);
+    await act(async () => press("My money check"));
+    mockState.threads = mockUpdate.mock.calls[0][0].threads;
+    page.rerender(<Chat />);
+    expect(screen.getByText("Based on recorded figures only.")).toBeTruthy();
+    press("What if my costs rise?");
+    fireEvent.changeText(screen.getByLabelText(/Extra cost/), "500");
+    expect(screen.getByText(/Spending would reach/)).toBeTruthy();
+    press("Groceries");
+    expect(screen.getByText(/If Groceries/)).toBeTruthy();
+    press("Close preview");
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledTimes(1);
+  } finally {
     mockState.threads = old;
   }
 });

@@ -1,4 +1,5 @@
 import { report, validDate, type State } from "./finance";
+import { personalTip } from "./impact";
 
 const air = "https://www.newsonair.gov.in/wp-json/wp/v2/posts?";
 const feeds = {
@@ -77,7 +78,9 @@ export function intent(question: string) {
     );
   const news =
     brief ||
-    /\b(?:news|headlines|business updates?|economic updates?)\b/i.test(q);
+    /\b(?:news|headlines|business updates?|economic updates?|inflation|cost of living)\b/i.test(
+      q,
+    );
   const rbi =
     brief ||
     /\b(?:rbi|reserve bank|repo rate|monetary policy|central bank|interest rate updates?)\b/i.test(
@@ -144,6 +147,7 @@ export function intent(question: string) {
   return active
     ? {
         brief,
+        topic: q,
         news,
         rbi,
         gold,
@@ -452,18 +456,6 @@ export async function marketAnswer(
     if (!rows.length)
       return "Which NSE stock? Type its ticker, for example NSE:RELIANCE or NSE:INFY.";
     const r = report(state);
-    const tip =
-      req.rbi && state.loans?.length
-        ? "You have saved loan statements. A policy change may affect floating rates at reset. Check the lender’s notice before changing your EMI budget."
-        : req.rbi
-          ? "RBI announcements don’t automatically change your loan or deposit rate. Check your bank’s effective date."
-          : req.gold
-            ? "Local jewellery prices can differ from spot prices."
-            : req.fx
-              ? "A higher USD/INR means dollar purchases cost more in rupees before bank fees."
-              : req.nifty || req.symbol || req.sensex
-                ? "A market move doesn’t change your recorded cash flow. A single session cannot predict returns."
-                : "Headlines provide context. Check how changes affect your actual bills before adjusting your budget.";
     const budget =
       r.budgetLeft === null
         ? ""
@@ -480,7 +472,7 @@ export async function marketAnswer(
     ];
     for (const { text, url } of rows) {
       const block = text + "\n" + url;
-      if (sections.join("\n\n").length + block.length < 2500)
+      if (sections.join("\n\n").length + block.length < 2350)
         sections.push(block);
       else if (
         !sections.includes(
@@ -489,7 +481,11 @@ export async function marketAnswer(
       )
         sections.push("Some sources omitted. Ask about one topic for details.");
     }
-    sections.push("For you\n" + tip + budget);
+    sections.push(
+      "For you\n" +
+        personalTip(state, req.topic, sections.join("\n\n")) +
+        budget,
+    );
     return sections.join("\n\n");
   } finally {
     clearTimeout(timer);

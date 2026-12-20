@@ -177,8 +177,9 @@ export default function Settings() {
             <T size={14} color={muted}>
               An external AI service processes voice recordings and generic
               merchant terms for voice input and category suggestions. For chat,
-              it receives your profile, monthly totals, up to 80 entries and
-              recent messages.
+              it receives your profile, limits, goals, monthly totals, up to 80
+              entries and recent messages. Personal reviews may include figures
+              from one loan statement. What-if previews stay on this device.
             </T>
             <T size={14} color={muted}>
               Use sample data during testing. Keep passwords and account numbers
