@@ -3,14 +3,14 @@
     "name": "Nemo AI",
     "slug": "nemoai",
     "owner": "nemoais-team",
-    "version": "1.3.7",
+    "version": "1.3.8",
     "icon": "./assets/icon.png",
     "scheme": "nemofinance",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.saii.nemofinance",
-      "versionCode": 15,
+      "versionCode": 16,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#020912"
